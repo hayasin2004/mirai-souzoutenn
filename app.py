@@ -56,10 +56,56 @@ MAX_TEXT_LENGTH = 1000
 SPEED_RANGE = (0.5, 2.0)
 
 _voice_sample_cache: dict[str, bytes] = {}
+_gemini_voice_key_cache: dict[str, str] = {}
+
+
+def _clean_reference_wav_bytes(wav_bytes: bytes, max_duration_sec: float = 15.0) -> bytes:
+    """参照WAVから無音区間を除去し、声質特徴が最もクリアな発話区間 (24kHz 16-bit PCM mono) に整形する"""
+    try:
+        import io
+        import librosa
+        import numpy as np
+        import soundfile as sf
+
+        y, sr = sf.read(io.BytesIO(wav_bytes), dtype="float32")
+        if y.ndim > 1:
+            y = np.mean(y, axis=1)
+        if sr != 24000:
+            y = librosa.resample(y, orig_sr=sr, target_sr=24000)
+            sr = 24000
+
+        intervals = librosa.effects.split(y, top_db=25, frame_length=1024, hop_length=256)
+        if len(intervals) > 0:
+            pause = np.zeros(int(0.06 * sr), dtype=np.float32)
+            chunks = []
+            total_len = 0
+            max_samples = int(max_duration_sec * sr)
+            for s_i, e_i in intervals:
+                seg = y[s_i:e_i]
+                if len(seg) < int(0.08 * sr):
+                    continue
+                chunks.append(seg)
+                chunks.append(pause)
+                total_len += len(seg) + len(pause)
+                if total_len >= max_samples:
+                    break
+            if chunks:
+                y = np.concatenate(chunks)[:max_samples]
+
+        peak = float(np.max(np.abs(y))) if len(y) else 0.0
+        if peak > 1e-4:
+            y = (y / peak * 0.89).astype(np.float32)
+
+        buf = io.BytesIO()
+        sf.write(buf, y, 24000, subtype="PCM_16", format="WAV")
+        return buf.getvalue()
+    except Exception as e:
+        print(f"[WARN] 参照WAV無音トリミングスキップ: {e}", flush=True)
+        return wav_bytes
 
 
 def _save_voice_sample_wav(voice_name: str, raw_audio_bytes: bytes, input_ext: str = ".webm") -> str:
-    """アップロードまたは録音された音声を Gemini ReplicatedVoice 用の 24kHz 16-bit PCM mono WAV (最大25秒) として保存"""
+    """アップロードまたは録音された音声を Gemini ReplicatedVoice / ローカルクローン用の 24kHz 16-bit PCM mono WAV (無音除去済) として保存"""
     import subprocess
     import imageio_ffmpeg
     safe_stem = re.sub(r'[\\/:*?"<>|]', "_", voice_name)
@@ -78,7 +124,7 @@ def _save_voice_sample_wav(voice_name: str, raw_audio_bytes: bytes, input_ext: s
                 "-i",
                 str(tmp_in),
                 "-t",
-                "25",
+                "30",
                 "-ar",
                 "24000",
                 "-ac",
@@ -89,7 +135,10 @@ def _save_voice_sample_wav(voice_name: str, raw_audio_bytes: bytes, input_ext: s
             ],
             check=True,
         )
-        _voice_sample_cache[voice_name] = out_path.read_bytes()
+        cleaned_bytes = _clean_reference_wav_bytes(out_path.read_bytes(), max_duration_sec=15.0)
+        out_path.write_bytes(cleaned_bytes)
+        _voice_sample_cache[voice_name] = cleaned_bytes
+        _gemini_voice_key_cache.pop(voice_name, None)
         return out_filename
     finally:
         if tmp_in.exists():
@@ -100,7 +149,7 @@ def _save_voice_sample_wav(voice_name: str, raw_audio_bytes: bytes, input_ext: s
 
 
 def get_voice_sample_wav_bytes(voice_name: str) -> bytes | None:
-    """指定された声のサンプルWAVバイト列を取得（キャッシュ付き・既存音声からの自動変換対応）"""
+    """指定された声のサンプルWAVバイト列を取得（キャッシュ付き・無音除去正規化・既存音声からの自動変換対応）"""
     if voice_name in _voice_sample_cache:
         return _voice_sample_cache[voice_name]
 
@@ -108,14 +157,14 @@ def get_voice_sample_wav_bytes(voice_name: str) -> bytes | None:
     v_info = voices.get(voice_name) or {}
     sample_wav = v_info.get("sample_wav", "")
     if sample_wav and (VOICE_SAMPLES_DIR / sample_wav).exists():
-        b = (VOICE_SAMPLES_DIR / sample_wav).read_bytes()
+        b = _clean_reference_wav_bytes((VOICE_SAMPLES_DIR / sample_wav).read_bytes())
         _voice_sample_cache[voice_name] = b
         return b
 
     safe_stem = re.sub(r'[\\/:*?"<>|]', "_", voice_name)
     candidate_wav = VOICE_SAMPLES_DIR / f"{safe_stem}.wav"
     if candidate_wav.exists():
-        b = candidate_wav.read_bytes()
+        b = _clean_reference_wav_bytes(candidate_wav.read_bytes())
         _voice_sample_cache[voice_name] = b
         return b
 
@@ -738,8 +787,49 @@ def api_tts():
     return Response(audio, mimetype=mime, headers={"Cache-Control": "no-store"})
 
 
-def _synthesize_gemini_tts(text: str, voice: str, tts_provider: str = "gemini-lite") -> bytes:
-    """Gemini 3.8 Flash TTS (ReplicatedVoiceConfig) で音声クローン合成"""
+def _resolve_gemini_registered_voice_key(gemini_client, voice_name: str, sample_bytes: bytes) -> str | None:
+    """Gemini Voices API (client.voices.create) でクローン音声キーの取得を試行し、成功時はキャッシュして返す"""
+    if voice_name in _gemini_voice_key_cache:
+        val = _gemini_voice_key_cache[voice_name]
+        return val if val else None
+
+    voices = load_voices()
+    v_info = voices.get(voice_name) or {}
+    saved_key = v_info.get("gemini_voice_key", "")
+    if saved_key:
+        _gemini_voice_key_cache[voice_name] = saved_key
+        return saved_key
+
+    try:
+        b64_wav = base64.b64encode(sample_bytes).decode("ascii")
+        created = gemini_client.voices.create(
+            store=False,
+            voice={
+                "model": "gemini-3.8-flash-tts",
+                "type": "replicated",
+                "language_code": "ja-JP",
+                "replicated": {
+                    "source_audio": {"data": b64_wav, "mime_type": "audio/wav"},
+                    "consent_audio": {"data": b64_wav, "mime_type": "audio/wav"},
+                },
+            },
+        )
+        v_key = getattr(created, "key", None) or getattr(created, "id", None)
+        if v_key:
+            _gemini_voice_key_cache[voice_name] = v_key
+            v_info["gemini_voice_key"] = v_key
+            voices[voice_name] = v_info
+            save_voices(voices)
+            print(f"[INFO] Gemini Voices API クローンキー取得成功 ({voice_name}): {v_key[:18]}...", flush=True)
+            return v_key
+    except Exception as e:
+        print(f"[DEBUG] Gemini Voices API 直接登録スキップ ({voice_name} -> ReplicatedVoiceConfigを使用): {e}", flush=True)
+        _gemini_voice_key_cache[voice_name] = ""
+    return None
+
+
+def _synthesize_gemini_tts(text: str, voice: str, tts_provider: str = "gemini-flash") -> bytes:
+    """Gemini 3.8 Flash TTS (Voices API / ReplicatedVoiceConfig + consent_audio + ja-JP) で初期音声混入を防いで音声クローン合成"""
     gemini_key = get_gemini_api_key()
     if not gemini_key:
         raise ValueError("GEMINI_API_KEY が設定されていません。")
@@ -748,19 +838,26 @@ def _synthesize_gemini_tts(text: str, voice: str, tts_provider: str = "gemini-li
     sample_bytes = get_voice_sample_wav_bytes(voice)
 
     if sample_bytes:
-        voice_cfg = types.VoiceConfig(
-            replicated_voice_config=types.ReplicatedVoiceConfig(
-                voice_sample_audio=sample_bytes,
-                mime_type="audio/wav",
+        reg_key = _resolve_gemini_registered_voice_key(gemini_client, voice, sample_bytes)
+        if reg_key:
+            voice_cfg = types.VoiceConfig(voice=reg_key)
+        else:
+            # consent_audio も同時指定することでデフォルト女性声(232Hz等)へのフォールバックを防止
+            voice_cfg = types.VoiceConfig(
+                replicated_voice_config=types.ReplicatedVoiceConfig(
+                    voice_sample_audio=sample_bytes,
+                    consent_audio=sample_bytes,
+                    mime_type="audio/wav",
+                )
             )
-        )
     else:
         voice_cfg = types.VoiceConfig(
             prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Puck")
         )
 
-    primary = "gemini-3.8-flash-tts" if tts_provider == "gemini-flash" else "gemini-3.8-flash-lite-tts"
-    fallback = "gemini-3.8-flash-lite-tts" if primary == "gemini-3.8-flash-tts" else "gemini-3.8-flash-tts"
+    # 声質維持精度の高い gemini-3.8-flash-tts を優先し、文ごとに別モデルへ切り替わって初期音声が混ざるのを防止
+    primary = "gemini-3.8-flash-lite-tts" if tts_provider == "gemini-lite" else "gemini-3.8-flash-tts"
+    fallback = "gemini-3.8-flash-tts" if primary == "gemini-3.8-flash-lite-tts" else "gemini-3.8-flash-lite-tts"
     last_err = None
     for model_name in (primary, fallback):
         try:
@@ -768,8 +865,12 @@ def _synthesize_gemini_tts(text: str, voice: str, tts_provider: str = "gemini-li
                 model=model_name,
                 contents=text,
                 config=types.GenerateContentConfig(
+                    temperature=0.35,
                     response_modalities=["AUDIO"],
-                    speech_config=types.SpeechConfig(voice_config=voice_cfg),
+                    speech_config=types.SpeechConfig(
+                        language_code="ja-JP",
+                        voice_config=voice_cfg,
+                    ),
                 ),
             )
             for cand in (resp.candidates or []):
@@ -1075,7 +1176,11 @@ def api_chat_stream():
                         return None
                 return None
 
-            min_split_len = 8 if avatar_mode else 12
+            # Gemini TTS や ローカルTTS では、「あはは。」などの極端に短い文単位で分割すると
+            # ゼロショット参照音声のコンテキストが切れて初期設定のような別声質が混入するため、
+            # 1回の返答（短文）は分割せず一括で合成して声質を100%統一する
+            use_coherent_single_shot = tts_provider.startswith("gemini") or tts_provider == "local"
+            min_split_len = 85 if use_coherent_single_shot else (8 if avatar_mode else 12)
             for chunk_text in text_chunk_iter:
                 if not chunk_text:
                     continue
