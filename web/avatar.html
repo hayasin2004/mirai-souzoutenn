@@ -352,7 +352,7 @@
     let listenVideoUrl = "";
     let isAvatarListening = false;
     let avatarFillerClips = [];
-    let lastAvatarFillerIdx = -1;
+    let lastAvatarFillerId = "";
     let avChatAbortController = null;
     let avTurnSeq = 0;
 
@@ -552,6 +552,7 @@
     let isPlayingAvatarQueue = false;
 
     function _startNextAvatarVideo(url) {
+      setAvatarListeningMode(false);
       isPlayingAvatarQueue = true;
       videoEl.classList.remove("is-playing");
       videoEl.src = url + "?t=" + Date.now();
@@ -751,21 +752,25 @@
       } catch (_) {}
     }
 
-    function playAvatarInstantFiller() {
-      if (localStorage.getItem("mirai-voice:instant-filler") === "0") return false;
+    function playAvatarInstantFiller(userMessage) {
+      if (localStorage.getItem("mirai-voice:instant-filler") === "0") return "";
       if (!avatarFillerClips.length) {
         refreshAvatarFillers({ trigger: true });
-        return false;
+        setAvatarListeningMode(true);
+        return "";
       }
-      let idx = Math.floor(Math.random() * avatarFillerClips.length);
-      if (avatarFillerClips.length > 1 && idx === lastAvatarFillerIdx) {
-        idx = (idx + 1) % avatarFillerClips.length;
+      const router = window.MiraiFillerRouter;
+      const pick = router
+        ? router.pickReaction(userMessage, avatarFillerClips, lastAvatarFillerId)
+        : { mode: "silent_nod", clip: null };
+      if (pick.mode !== "clip" || !pick.clip || !pick.clip.url) {
+        setAvatarListeningMode(true);
+        return "";
       }
-      lastAvatarFillerIdx = idx;
-      const clip = avatarFillerClips[idx];
-      if (!clip || !clip.url) return false;
-      playAvatarVideo(clip.url);
-      return true;
+      lastAvatarFillerId = pick.clip.id || "";
+      setAvatarListeningMode(false);
+      playAvatarVideo(pick.clip.url);
+      return pick.clip.text || "";
     }
 
     async function fetchAndPlayTaskVideo(taskId, segText, segB64, emotion = "neutral", myTurnSeq = null) {
@@ -814,8 +819,8 @@
       }
       avChatAbortController = new AbortController();
 
-      // 話し終わった瞬間に事前生成済みの相槌クリップを即再生
-      playAvatarInstantFiller();
+      // 話し終わった瞬間に発言意図を0ms分類し、文脈に合う超短尺相槌（または無音うなずき）を即再生
+      const spokenFiller = playAvatarInstantFiller(msg);
 
       const voice = await resolveActiveVoice();
       const personId = localStorage.getItem("mirai-voice:current-persona") || "taku";
@@ -842,6 +847,7 @@
             llm_provider: llmProvider,
             llm_model: llmModel,
             tts_provider: ttsProvider,
+            spoken_filler: spokenFiller,
           }),
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);

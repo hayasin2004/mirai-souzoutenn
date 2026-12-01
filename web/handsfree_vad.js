@@ -279,5 +279,51 @@
     }
   }
 
+  /**
+   * 0ms ルールベース相槌ルーター
+   * ユーザー発言の意図を瞬時に判定し、文脈に合う超短尺フィラーのみ選ぶ。
+   * 挨拶・お礼・短文・確信が持てない発言では音声フィラーを鳴らさず無音のうなずき(silent_nod)を返す。
+   */
+  const GREETING_OR_SKIP_RE = /^(おはよう|おはよ|こんにちは|こんにちわ|こんばんは|こんばんわ|やあ|やっほー|ハロー|hello|hi|hey|バイバイ|ばいばい|またね|じゃあね|おやすみ|お疲れ|おつかれ|ありがとう|ありがと|サンキュー|ごめん|すみません|すいません|よろしく|ただいま|いってきます|はい|うん|ええ|いいえ|わかった|了解|りょうかい|オッケー|ok)[！!。．.\s〜ー]*$/i;
+  const EMPATHY_RE = /(疲れ|つかれ|つらい|辛い|悲し|かなし|落ち込|失敗|ミスっ|ミスし|ヤバい|やばい|困っ|悩み|悩ん|嫌だ|いやだ|しんどい|最悪|怒られ|泣き|体調|病気|痛い|眠い|大変だっ|無理かも|きつい|ショック|凹む)/;
+  const QUESTION_RE = /([？?]$|何|なに|なん|どう|どこ|いつ|だれ|誰|なぜ|なんで|どうして|どれ|どっち|教えて|知ってる|おすすめ|オススメ|紹介|説明|考えて|思う|かな[？?]?$|でしょ[う]?[？?]?$|ですか|ますか|の[？?]?$|っけ[？?]?$|って知っ|好きな|嫌いな|どんな|いくつ|いくら|何時|天気|予定)/;
+  const CHAT_REPORT_RE = /(たよ|たんだ|てるよ|てた|らしい|みたい|だった|食べた|行った|買った|見た|聞いた|やった|したよ|なんだ|だよ|だね|じゃん|すごい|面白|おもしろ|楽しい|嬉しい|最高|マジで|めっちゃ|最近|昨日|今日|さっき)/;
+
+  const MiraiFillerRouter = {
+    classifyIntent(text) {
+      const t = String(text || "").trim();
+      if (!t || t.length <= 3) return "skip";
+      if (GREETING_OR_SKIP_RE.test(t)) return "skip";
+      // 短い挨拶が含まれていて質問でも報告でもない場合もスキップ
+      if (t.length <= 10 && /(おはよう|こんにちは|こんばんは|ありがとう|ごめん|すみません|バイバイ|またね|おやすみ|よろしく)/.test(t) && !QUESTION_RE.test(t)) {
+        return "skip";
+      }
+      if (EMPATHY_RE.test(t)) return "empathy";
+      if (QUESTION_RE.test(t)) return "question";
+      if (t.length >= 8 && CHAT_REPORT_RE.test(t)) return "chat";
+      return "silent_nod";
+    },
+
+    pickReaction(userText, fillerClips, lastClipId) {
+      const intent = this.classifyIntent(userText);
+      if (intent === "skip" || intent === "silent_nod") {
+        return { mode: "silent_nod", intent, clip: null };
+      }
+      const list = Array.isArray(fillerClips) ? fillerClips : [];
+      const matching = list.filter((c) => c && c.url && c.category === intent);
+      if (!matching.length) {
+        return { mode: "silent_nod", intent, clip: null };
+      }
+      let pool = matching;
+      if (matching.length > 1 && lastClipId) {
+        const alt = matching.filter((c) => c.id !== lastClipId);
+        if (alt.length) pool = alt;
+      }
+      const chosen = pool[Math.floor(Math.random() * pool.length)];
+      return { mode: "clip", intent, clip: chosen };
+    },
+  };
+
   global.HandsFreeVAD = HandsFreeVAD;
+  global.MiraiFillerRouter = MiraiFillerRouter;
 })(window);

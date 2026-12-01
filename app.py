@@ -1036,6 +1036,7 @@ def api_chat_stream():
     custom_persona = data.get("persona")
     enable_tts = bool(data.get("enable_tts", False))
     avatar_mode = bool(data.get("avatar_mode", True))
+    spoken_filler = str(data.get("spoken_filler", "")).strip()
 
     if not message:
         return error("メッセージを入力してください。", 400)
@@ -1065,11 +1066,19 @@ def api_chat_stream():
         total_tts_time = 0.0
 
         try:
+            filler_continuity = ""
+            if spoken_filler:
+                filler_continuity = (
+                    f"\n3. 重要：あなたは今まさに返答の冒頭で「{spoken_filler}」と声に出した直後です。"
+                    "「えーっと」「うーん」「なるほど」「うんうん」「そっか」「へー」「あー」などの相槌は絶対に繰り返さず、"
+                    f"「{spoken_filler}」の直後に自然に繋がる本題から話し始めてください。"
+                )
             speed_instruction = (
                 f"{system_prompt}\n\n"
                 "【最重要ルール】\n"
                 "1. 返答の先頭に必ず感情タグを1つだけ付けてください（[smile] / [laugh] / [surprise] / [think] / [nod] / [neutral] のいずれか）。\n"
-                "2. タグの直後に、音声合成と映像生成を高速化するため、必ず1文（35文字以内）のテンポの良い短文で自然な日本語のみで返答してください（英語・絵文字は使わないこと）。\n"
+                "2. タグの直後に、音声合成と映像生成を高速化するため、必ず1文（35文字以内）のテンポの良い短文で自然な日本語のみで返答してください（英語・絵文字は使わないこと）。"
+                f"{filler_continuity}\n"
                 "例: [smile]おっ、こんにちは！今日も元気にしてた？"
             )
             t_gemini_start = time.time()
@@ -1973,6 +1982,7 @@ def get_filler_videos_for(
         if fpath.exists() and fpath.stat().st_size > 2000 and fpath.stat().st_mtime >= src_path.stat().st_mtime:
             ready_clips.append({
                 "id": preset["id"],
+                "category": preset.get("category", "chat"),
                 "text": preset["text"],
                 "emotion": preset["emotion"],
                 "url": f"/videos/{fname}?v={int(fpath.stat().st_mtime)}",
@@ -2357,6 +2367,13 @@ def cleanup_talk_videos() -> None:
         return
     for pattern in ("talk_*.mp4", "*.tmp.mp4", "seg_*.mp3", "audio_*.wav", "concat_*.txt", "silent_idle_*.wav", "silent_listen_*.wav", "filler_wav_*"):
         for p in VIDEOS_DIR.glob(pattern):
+            try:
+                p.unlink()
+            except Exception:
+                pass
+    # 旧バージョンの長文相槌キャッシュ (v2_ を含まない filler_*.mp4) を掃除
+    for p in VIDEOS_DIR.glob("filler_*.mp4"):
+        if "_v2_" not in p.name:
             try:
                 p.unlink()
             except Exception:

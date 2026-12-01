@@ -125,9 +125,11 @@ LISTEN_PRESET = {
 }
 
 FILLER_PRESETS = [
-    {"id": "nod", "text": "うんうん、なるほどね。", "emotion": "nod"},
-    {"id": "think", "text": "あー、えっとね。", "emotion": "think"},
-    {"id": "smile", "text": "へー、そうなんだ。", "emotion": "smile"},
+    {"id": "v2_think1", "category": "question", "text": "うーん…", "emotion": "think"},
+    {"id": "v2_think2", "category": "question", "text": "えっとね…", "emotion": "think"},
+    {"id": "v2_nod", "category": "chat", "text": "うんうん", "emotion": "nod"},
+    {"id": "v2_react", "category": "chat", "text": "おー", "emotion": "smile"},
+    {"id": "v2_empathy", "category": "empathy", "text": "そっか…", "emotion": "nod"},
 ]
 
 

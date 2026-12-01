@@ -708,7 +708,7 @@ let mainListenVideoUrl = "";
 let isMainListening = false;
 
 let mainFillerClips = [];
-let lastFillerIdx = -1;
+let lastFillerId = "";
 let fillerPollTimer = null;
 let activeChatAbortController = null;
 let chatTurnSeq = 0;
@@ -811,30 +811,36 @@ async function refreshFillerClips({ trigger = true } = {}) {
     const data = await res.json();
     mainFillerClips = data.fillers || [];
     clearTimeout(fillerPollTimer);
-    if (data.generating && mainFillerClips.length < 3) {
+    if (data.generating && mainFillerClips.length < 5) {
       fillerPollTimer = setTimeout(() => refreshFillerClips({ trigger: false }), 3500);
     }
   } catch (_) {}
 }
 
-function playInstantFiller() {
-  if (els.instantFillerToggle && !els.instantFillerToggle.checked) return false;
+function playInstantFiller(userMessage) {
+  if (els.instantFillerToggle && !els.instantFillerToggle.checked) return "";
   if (!mainFillerClips.length) {
     refreshFillerClips({ trigger: true });
-    return false;
+    setMainListeningMode(true);
+    return "";
   }
-  let idx = Math.floor(Math.random() * mainFillerClips.length);
-  if (mainFillerClips.length > 1 && idx === lastFillerIdx) {
-    idx = (idx + 1) % mainFillerClips.length;
+  const router = window.MiraiFillerRouter;
+  const pick = router
+    ? router.pickReaction(userMessage, mainFillerClips, lastFillerId)
+    : { mode: "silent_nod", clip: null };
+
+  if (pick.mode !== "clip" || !pick.clip || !pick.clip.url) {
+    // 挨拶・短文・確信が低いときは声を出さず、無音のうなずきモーションだけで待つ
+    setMainListeningMode(true);
+    return "";
   }
-  lastFillerIdx = idx;
-  const clip = mainFillerClips[idx];
-  if (!clip || !clip.url) return false;
-  playMainPreviewVideo(clip.url);
+  lastFillerId = pick.clip.id || "";
+  setMainListeningMode(false);
+  playMainPreviewVideo(pick.clip.url);
   if (avatarBC) {
-    avatarBC.postMessage({ type: "play_filler", url: clip.url });
+    avatarBC.postMessage({ type: "play_filler", url: pick.clip.url });
   }
-  return true;
+  return pick.clip.text || "";
 }
 
 async function pollIdleVideoIfReady() {
@@ -968,6 +974,7 @@ let isPlayingMainVideo = false;
 
 function _startMainPreviewVideo(videoUrl) {
   if (!els.mainAvatarVideo) return;
+  setMainListeningMode(false);
   isPlayingMainVideo = true;
   els.mainAvatarVideo.style.opacity = "0";
   els.mainAvatarVideo.src = videoUrl + "?t=" + Date.now();
@@ -1549,9 +1556,10 @@ async function sendChat() {
   }
   activeChatAbortController = new AbortController();
 
-  // 0. 送信した瞬間に本人の声・顔で短い相槌クリップを即再生（体感待ち時間をほぼゼロに）
+  // 0. 送信した瞬間に発言意図を0ms分類し、文脈に合う超短尺相槌（または無音うなずき）を即再生
+  let spokenFiller = "";
   if (useAvatarVideo && enableTts) {
-    playInstantFiller();
+    spokenFiller = playInstantFiller(message);
   }
 
   // 1. ユーザーの吹き出しを追加
@@ -1594,6 +1602,7 @@ async function sendChat() {
         llm_provider: llmProvider,
         llm_model: llmModel,
         tts_provider: ttsProvider,
+        spoken_filler: spokenFiller,
       }),
     });
 
