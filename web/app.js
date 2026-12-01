@@ -23,6 +23,8 @@ const els = {
   sendChatBtn: $("send-chat-btn"),
   micBtn: $("mic-btn"),
   autoSendVoiceToggle: $("auto-send-voice-toggle"),
+  instantFillerToggle: $("instant-filler-toggle"),
+  handsfreeBtn: $("handsfree-btn"),
   llmProviderSelect: $("llm-provider-select"),
   localModelSelect: $("local-model-select"),
   ttsProviderSelect: $("tts-provider-select"),
@@ -143,6 +145,7 @@ const STORAGE_KEY = "mirai-voice:last-voice";
 const LLM_PROVIDER_KEY = "mirai-voice:llm-provider";
 const LLM_MODEL_KEY = "mirai-voice:local-model";
 const TTS_PROVIDER_KEY = "mirai-voice:tts-provider";
+const INSTANT_FILLER_KEY = "mirai-voice:instant-filler";
 
 let maxLength = 1000;
 let history = []; // { id, text, voice, url, filename, createdAt }
@@ -261,10 +264,11 @@ async function syncAvatarWithVoice(voiceName, { silent = false } = {}) {
       if (els.mainAvatarImg) {
         els.mainAvatarImg.src = `/avatars/${encodeURIComponent(data.current_source)}`;
       }
-      setMainIdleVideo(data.idle_video_urls || data.idle_video_url || null);
+      setMainIdleVideo(data.idle_video_urls || data.idle_video_url || null, data.listen_video_url || null);
       if (avatarBC && data.state) {
         avatarBC.postMessage({ type: "state_update", state: data.state });
       }
+      refreshFillerClips({ trigger: true });
       if (!silent) {
         showToast(`声「${voiceName}」に合わせて画像「${data.current_source}」に切り替えました`);
       }
@@ -700,6 +704,14 @@ if (window.location.pathname === "/chat" || new URLSearchParams(window.location.
 let currentMainIdleUrl = "";
 let mainIdlePlaylist = [];
 let mainIdleIdx = 0;
+let mainListenVideoUrl = "";
+let isMainListening = false;
+
+let mainFillerClips = [];
+let lastFillerIdx = -1;
+let fillerPollTimer = null;
+let activeChatAbortController = null;
+let chatTurnSeq = 0;
 
 function pickNextMainIdleIndex() {
   if (mainIdlePlaylist.length <= 1) return 0;
@@ -712,6 +724,7 @@ function pickNextMainIdleIndex() {
 
 function playMainIdleIndex(idx) {
   if (!els.mainAvatarIdleVideo || !mainIdlePlaylist.length) return;
+  if (isMainListening && mainListenVideoUrl) return;
   mainIdleIdx = idx % mainIdlePlaylist.length;
   const targetUrl = mainIdlePlaylist[mainIdleIdx];
   currentMainIdleUrl = targetUrl;
@@ -724,15 +737,37 @@ function playMainIdleIndex(idx) {
   els.mainAvatarIdleVideo.play().catch(() => {});
 }
 
+function setMainListeningMode(listening) {
+  const next = Boolean(listening);
+  if (isMainListening === next) return;
+  isMainListening = next;
+  if (avatarBC) {
+    avatarBC.postMessage({ type: "listening_state", listening: next });
+  }
+  if (!els.mainAvatarIdleVideo) return;
+  if (next && mainListenVideoUrl) {
+    els.mainAvatarIdleVideo.loop = true;
+    els.mainAvatarIdleVideo.src = mainListenVideoUrl;
+    els.mainAvatarIdleVideo.style.display = "block";
+    els.mainAvatarIdleVideo.play().catch(() => {});
+  } else if (!next && mainIdlePlaylist.length > 0) {
+    playMainIdleIndex(mainIdleIdx);
+  }
+}
+
 if (els.mainAvatarIdleVideo) {
   els.mainAvatarIdleVideo.addEventListener("ended", () => {
+    if (isMainListening) return;
     if (mainIdlePlaylist.length > 1) {
       playMainIdleIndex(pickNextMainIdleIndex());
     }
   });
 }
 
-function setMainIdleVideo(idleUrlsOrSingle) {
+function setMainIdleVideo(idleUrlsOrSingle, listenUrl = undefined) {
+  if (listenUrl !== undefined) {
+    mainListenVideoUrl = listenUrl || "";
+  }
   if (!els.mainAvatarIdleVideo) return;
   const list = Array.isArray(idleUrlsOrSingle)
     ? idleUrlsOrSingle.filter(Boolean)
@@ -746,6 +781,7 @@ function setMainIdleVideo(idleUrlsOrSingle) {
   }
   const sameList = list.length === mainIdlePlaylist.length && list.every((u, i) => u === mainIdlePlaylist[i]);
   mainIdlePlaylist = list;
+  if (isMainListening && mainListenVideoUrl) return;
   els.mainAvatarIdleVideo.loop = (mainIdlePlaylist.length === 1);
   if (sameList && els.mainAvatarIdleVideo.style.display === "block") {
     if (els.mainAvatarIdleVideo.paused) els.mainAvatarIdleVideo.play().catch(() => {});
@@ -758,16 +794,59 @@ function setMainIdleVideo(idleUrlsOrSingle) {
   playMainIdleIndex(0);
 }
 
+async function refreshFillerClips({ trigger = true } = {}) {
+  const voice = els.voice ? els.voice.value : "";
+  const source = els.avatarSourceSelect ? els.avatarSourceSelect.value : "";
+  const ttsProvider = els.ttsProviderSelect ? els.ttsProviderSelect.value : "fish";
+  if (!voice) return;
+  try {
+    const q = new URLSearchParams({
+      voice,
+      source,
+      tts_provider: ttsProvider,
+      trigger: trigger ? "1" : "0",
+    });
+    const res = await fetch(`/api/avatar/fillers?${q.toString()}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    mainFillerClips = data.fillers || [];
+    clearTimeout(fillerPollTimer);
+    if (data.generating && mainFillerClips.length < 3) {
+      fillerPollTimer = setTimeout(() => refreshFillerClips({ trigger: false }), 3500);
+    }
+  } catch (_) {}
+}
+
+function playInstantFiller() {
+  if (els.instantFillerToggle && !els.instantFillerToggle.checked) return false;
+  if (!mainFillerClips.length) {
+    refreshFillerClips({ trigger: true });
+    return false;
+  }
+  let idx = Math.floor(Math.random() * mainFillerClips.length);
+  if (mainFillerClips.length > 1 && idx === lastFillerIdx) {
+    idx = (idx + 1) % mainFillerClips.length;
+  }
+  lastFillerIdx = idx;
+  const clip = mainFillerClips[idx];
+  if (!clip || !clip.url) return false;
+  playMainPreviewVideo(clip.url);
+  if (avatarBC) {
+    avatarBC.postMessage({ type: "play_filler", url: clip.url });
+  }
+  return true;
+}
+
 async function pollIdleVideoIfReady() {
-  if (mainIdlePlaylist.length >= 3) return;
+  if (mainIdlePlaylist.length >= 3 && mainListenVideoUrl) return;
   try {
     const res = await fetch("/api/avatar/state");
     if (!res.ok) return;
     const st = await res.json();
     if (st.idle_video_urls && st.idle_video_urls.length) {
-      setMainIdleVideo(st.idle_video_urls);
+      setMainIdleVideo(st.idle_video_urls, st.listen_video_url || "");
     } else if (st.idle_video_url) {
-      setMainIdleVideo(st.idle_video_url);
+      setMainIdleVideo(st.idle_video_url, st.listen_video_url || "");
     }
   } catch (_) {}
 }
@@ -810,7 +889,8 @@ async function loadAvatarSources() {
       if (els.mainAvatarImg) {
         els.mainAvatarImg.src = `/avatars/${encodeURIComponent(data.current_source)}`;
       }
-      setMainIdleVideo(data.idle_video_urls || data.idle_video_url || null);
+      setMainIdleVideo(data.idle_video_urls || data.idle_video_url || null, data.listen_video_url || "");
+      refreshFillerClips({ trigger: true });
     }
   } catch (e) {
     console.warn("アバター画像一覧の取得失敗:", e);
@@ -832,7 +912,8 @@ if (els.avatarSourceSelect) {
         if (els.mainAvatarImg) {
           els.mainAvatarImg.src = `/avatars/${encodeURIComponent(data.current_source)}`;
         }
-        setMainIdleVideo(data.idle_video_urls || data.idle_video_url || null);
+        setMainIdleVideo(data.idle_video_urls || data.idle_video_url || null, data.listen_video_url || "");
+        refreshFillerClips({ trigger: true });
         if (avatarBC && data.state) {
           avatarBC.postMessage({ type: "state_update", state: data.state });
         }
@@ -915,6 +996,33 @@ function playMainPreviewVideo(videoUrl) {
   _startMainPreviewVideo(videoUrl);
 }
 
+function bargeInStopAll() {
+  chatTurnSeq += 1;
+  if (activeChatAbortController) {
+    try { activeChatAbortController.abort(); } catch (_) {}
+    activeChatAbortController = null;
+  }
+  mainVideoQueue.length = 0;
+  isPlayingMainVideo = false;
+  if (els.mainAvatarVideo) {
+    try { els.mainAvatarVideo.pause(); } catch (_) {}
+    els.mainAvatarVideo.style.opacity = "0";
+    els.mainAvatarVideo.style.pointerEvents = "none";
+    els.mainAvatarVideo.removeAttribute("src");
+  }
+  if (els.audio && !els.audio.paused) {
+    try { els.audio.pause(); } catch (_) {}
+  }
+  if (typeof audioQueue !== "undefined" && audioQueue && typeof audioQueue.clear === "function") {
+    audioQueue.clear();
+  }
+  if (avatarBC) {
+    avatarBC.postMessage({ type: "barge_in" });
+  }
+  if (els.avatarGenBadge) els.avatarGenBadge.style.display = "none";
+  setChatLoading(false);
+}
+
 function notifyVideoPlayed(videoUrl) {
   if (!videoUrl || !videoUrl.includes("/videos/talk_")) return;
   fetch("/api/avatar/video_played", {
@@ -940,8 +1048,9 @@ if (els.mainAvatarVideo) {
   });
 }
 
-async function generateAndPlayAvatarVideo(audioBase64List, replyText, metaEl = null, taskId = null) {
+async function generateAndPlayAvatarVideo(audioBase64List, replyText, metaEl = null, taskId = null, emotion = "neutral", turnSeq = null) {
   if (!taskId && (!audioBase64List || audioBase64List.length === 0)) return null;
+  if (turnSeq !== null && turnSeq !== chatTurnSeq) return null;
 
   const currentPersona = personasList.find((p) => p.id === currentPersonaId);
   const personaName = currentPersona ? currentPersona.name : "市川 拓";
@@ -973,8 +1082,8 @@ async function generateAndPlayAvatarVideo(audioBase64List, replyText, metaEl = n
 
   try {
     const reqBody = taskId
-      ? { task_id: taskId, text: replyText, persona_name: personaName, source_filename: sourceFilename }
-      : { audio_base64_list: audioBase64List, text: replyText, persona_name: personaName, source_filename: sourceFilename };
+      ? { task_id: taskId, text: replyText, persona_name: personaName, source_filename: sourceFilename, emotion }
+      : { audio_base64_list: audioBase64List, text: replyText, persona_name: personaName, source_filename: sourceFilename, emotion };
     const res = await fetch("/api/avatar/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -982,6 +1091,10 @@ async function generateAndPlayAvatarVideo(audioBase64List, replyText, metaEl = n
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "映像生成に失敗しました");
+    if (turnSeq !== null && turnSeq !== chatTurnSeq) {
+      if (data.video_url) notifyVideoPlayed(data.video_url);
+      return null;
+    }
 
     if (avatarBC && data.state) {
       avatarBC.postMessage({ type: "state_update", state: data.state });
@@ -1028,6 +1141,7 @@ let voiceHasResult = false;
 let preferServerStt = false;
 
 function setMicUiState(state) {
+  setMainListeningMode(state === "recording");
   if (!els.micBtn) return;
   els.micBtn.classList.remove("is-recording", "is-transcribing");
   if (state === "recording") {
@@ -1215,6 +1329,107 @@ if (els.micBtn) {
   els.micBtn.addEventListener("click", toggleVoiceInput);
 }
 
+/* ---------- ハンズフリー常時対話 (VAD + 割り込み + 傾聴うなずき) ---------- */
+
+let mainVad = null;
+let mainHandsFreeOn = false;
+let mainVadTranscribing = false;
+
+function updateHandsFreeBtnUi(hearing = false) {
+  if (!els.handsfreeBtn) return;
+  els.handsfreeBtn.classList.toggle("is-active", mainHandsFreeOn && !hearing);
+  els.handsfreeBtn.classList.toggle("is-hearing", mainHandsFreeOn && hearing);
+  if (!mainHandsFreeOn) {
+    els.handsfreeBtn.textContent = "📞 ハンズフリー対話: OFF";
+  } else if (hearing) {
+    els.handsfreeBtn.textContent = "🎙️ 聞いています...（割り込み可）";
+  } else {
+    els.handsfreeBtn.textContent = "🟢 ハンズフリー対話: ON";
+  }
+}
+
+async function toggleMainHandsFree() {
+  if (mainHandsFreeOn) {
+    mainHandsFreeOn = false;
+    if (mainVad) {
+      mainVad.stop();
+      mainVad = null;
+    }
+    setMainListeningMode(false);
+    updateHandsFreeBtnUi(false);
+    showToast("ハンズフリー対話をOFFにしました");
+    return;
+  }
+
+  if (typeof window.HandsFreeVAD !== "function") {
+    showToast("VADモジュールの読み込みに失敗しました。ページを再読み込みしてください。");
+    return;
+  }
+
+  mainVad = new window.HandsFreeVAD({
+    isAiSpeaking: () => isPlayingMainVideo || Boolean(activeChatAbortController) || (els.audio && !els.audio.paused),
+    onBargeIn: () => {
+      bargeInStopAll();
+      els.nowPlaying.textContent = "🎙️ 割り込み検知 — お話を聞いています...";
+    },
+    onListeningChange: (listening) => {
+      setMainListeningMode(listening);
+      updateHandsFreeBtnUi(listening);
+      if (listening) {
+        els.nowPlaying.textContent = "🎙️ 音声を聞いています...";
+      }
+    },
+    onSpeechEnd: async (wavBlob) => {
+      if (mainVadTranscribing) return;
+      mainVadTranscribing = true;
+      els.nowPlaying.textContent = "⏳ 音声を文字起こし中...";
+      try {
+        const fd = new FormData();
+        fd.append("audio", wavBlob, "vad_speech.wav");
+        const res = await fetch("/api/stt", { method: "POST", body: fd });
+        const data = await res.json();
+        const txt = (data.text || "").trim();
+        if (res.ok && txt) {
+          els.chatInput.value = txt;
+          await sendChat();
+        } else {
+          els.nowPlaying.textContent = "🟢 話しかけてください（ハンズフリー待機中）";
+        }
+      } catch (e) {
+        console.warn("HandsFree STT error:", e);
+      } finally {
+        mainVadTranscribing = false;
+      }
+    },
+    onError: (msg) => {
+      mainHandsFreeOn = false;
+      updateHandsFreeBtnUi(false);
+      showToast(msg);
+    },
+  });
+
+  const ok = await mainVad.start();
+  if (ok) {
+    mainHandsFreeOn = true;
+    updateHandsFreeBtnUi(false);
+    refreshFillerClips({ trigger: true });
+    showToast("🟢 ハンズフリー対話をONにしました！ボタンを押さずに話しかけてください（会話中の割り込みもOK）");
+  }
+}
+
+if (els.handsfreeBtn) {
+  els.handsfreeBtn.addEventListener("click", toggleMainHandsFree);
+}
+
+if (els.instantFillerToggle) {
+  const savedFiller = localStorage.getItem(INSTANT_FILLER_KEY);
+  if (savedFiller === "0") els.instantFillerToggle.checked = false;
+  els.instantFillerToggle.addEventListener("change", () => {
+    localStorage.setItem(INSTANT_FILLER_KEY, els.instantFillerToggle.checked ? "1" : "0");
+    if (els.instantFillerToggle.checked) refreshFillerClips({ trigger: true });
+  });
+}
+
 /* ---------- ローカルLLM (Ollama) 設定管理 ---------- */
 
 async function loadLlmStatus() {
@@ -1286,6 +1501,7 @@ if (els.localModelSelect) {
 if (els.ttsProviderSelect) {
   els.ttsProviderSelect.addEventListener("change", () => {
     localStorage.setItem(TTS_PROVIDER_KEY, els.ttsProviderSelect.value);
+    refreshFillerClips({ trigger: true });
   });
 }
 
@@ -1300,6 +1516,14 @@ function setChatLoading(loading) {
     : "話す";
   if (loading) els.nowPlaying.textContent = withTts ? "思考中＆音声生成中..." : "考え中...";
 }
+
+const EMOTION_BADGE_MAP = {
+  smile: "😊 笑顔",
+  laugh: "😆 笑い",
+  surprise: "😮 驚き",
+  think: "🤔 考え中",
+  nod: "😌 うなずき",
+};
 
 async function sendChat() {
   const message = els.chatInput.value.trim();
@@ -1316,6 +1540,19 @@ async function sendChat() {
 
   if (enableTts && !useAvatarVideo) ensureAudioGraph();
   setChatLoading(true);
+  setMainListeningMode(false);
+
+  chatTurnSeq += 1;
+  const myTurnSeq = chatTurnSeq;
+  if (activeChatAbortController) {
+    try { activeChatAbortController.abort(); } catch (_) {}
+  }
+  activeChatAbortController = new AbortController();
+
+  // 0. 送信した瞬間に本人の声・顔で短い相槌クリップを即再生（体感待ち時間をほぼゼロに）
+  if (useAvatarVideo && enableTts) {
+    playInstantFiller();
+  }
 
   // 1. ユーザーの吹き出しを追加
   appendChatBubble("user", message);
@@ -1330,6 +1567,7 @@ async function sendChat() {
   const cursorEl = aiBubble.querySelector(".typing-cursor");
 
   let fullReplyText = "";
+  let detectedEmotion = "neutral";
   const audioSegments = [];
   const audioBase64Segments = [];
   let firstAudioPlayed = false;
@@ -1344,6 +1582,7 @@ async function sendChat() {
     const res = await fetch("/api/chat/stream", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      signal: activeChatAbortController.signal,
       body: JSON.stringify({
         message,
         voice,
@@ -1370,6 +1609,7 @@ async function sendChat() {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
+      if (myTurnSeq !== chatTurnSeq) break;
 
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split("\n\n");
@@ -1390,13 +1630,22 @@ async function sendChat() {
           continue;
         }
 
-        if (payload.type === "text_chunk") {
+        if (payload.type === "emotion" && payload.emotion) {
+          detectedEmotion = payload.emotion;
+          if (EMOTION_BADGE_MAP[detectedEmotion] && metaEl) {
+            const emoBadge = document.createElement("span");
+            emoBadge.className = "bubble-emotion-badge";
+            emoBadge.textContent = EMOTION_BADGE_MAP[detectedEmotion];
+            metaEl.prepend(emoBadge);
+          }
+        } else if (payload.type === "text_chunk") {
           fullReplyText += payload.text;
           textEl.textContent = fullReplyText;
           if (cursorEl) textEl.appendChild(cursorEl);
           els.chatMessages.scrollTop = els.chatMessages.scrollHeight;
         } else if (payload.type === "audio_segment") {
-          const blobUrl = b64ToBlobUrl(payload.audio_base64);
+          if (myTurnSeq !== chatTurnSeq) break;
+          const blobUrl = b64ToBlobUrl(payload.audio_base64, payload.audio_mime || "");
           const segItem = {
             index: payload.index,
             text: payload.text,
@@ -1420,8 +1669,9 @@ async function sendChat() {
             const taskId = payload.avatar_task_id;
             const segText = payload.text;
             const segB64 = payload.audio_base64;
+            const segEmo = payload.emotion || detectedEmotion;
             avatarPipelineChain = avatarPipelineChain.then(() =>
-              generateAndPlayAvatarVideo([segB64], segText, segNum === 1 ? metaEl : null, taskId)
+              generateAndPlayAvatarVideo([segB64], segText, segNum === 1 ? metaEl : null, taskId, segEmo, myTurnSeq)
             );
           }
         } else if (payload.type === "done") {
@@ -1486,7 +1736,7 @@ async function sendChat() {
 
             // 1文目先行パイプラインで未起動の場合のみ、done後にまとめて生成
             if (useAvatarVideo && pipelinedVideoCount === 0 && (payload.avatar_task_id || audioBase64Segments.length > 0)) {
-              generateAndPlayAvatarVideo(audioBase64Segments, fullReplyText, metaEl, payload.avatar_task_id || null).then((vUrl) => {
+              generateAndPlayAvatarVideo(audioBase64Segments, fullReplyText, metaEl, payload.avatar_task_id || null, payload.emotion || detectedEmotion, myTurnSeq).then((vUrl) => {
                 if (vUrl) generatedVideoUrl = vUrl;
               });
             }
@@ -1569,11 +1819,18 @@ async function sendChat() {
     }
   } catch (e) {
     if (cursorEl) cursorEl.remove();
-    showToast(e.message);
-    textEl.textContent = `（エラー: ${e.message}）`;
-    els.nowPlaying.textContent = "対話エラー";
+    if (e && e.name === "AbortError") {
+      if (!fullReplyText) textEl.textContent = "（割り込みにより中断）";
+    } else {
+      showToast(e.message);
+      textEl.textContent = `（エラー: ${e.message}）`;
+      els.nowPlaying.textContent = "対話エラー";
+    }
   } finally {
-    setChatLoading(false);
+    if (myTurnSeq === chatTurnSeq) {
+      activeChatAbortController = null;
+      setChatLoading(false);
+    }
     els.chatInput.focus();
   }
 }
@@ -2828,6 +3085,7 @@ els.speed.addEventListener("input", updateSpeed);
 els.voice.addEventListener("change", () => {
   localStorage.setItem(STORAGE_KEY, els.voice.value);
   syncAvatarWithVoice(els.voice.value);
+  refreshFillerClips({ trigger: true });
 });
 els.playBtn.addEventListener("click", togglePlay);
 els.clearHistory.addEventListener("click", clearHistory);

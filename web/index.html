@@ -113,6 +113,13 @@
               <input id="auto-send-voice-toggle" type="checkbox" checked>
               <span class="toggle-text">🎙️ 音声で自動送信</span>
             </label>
+            <label class="toggle-label" title="ONにすると返答生成の合間に本人の声・顔で短い相槌を即再生し、体感待ち時間をほぼゼロにします">
+              <input id="instant-filler-toggle" type="checkbox" checked>
+              <span class="toggle-text">⚡ 即時相槌</span>
+            </label>
+            <button id="handsfree-btn" class="btn-subtle btn-handsfree" type="button" title="ボタンを押さずに話しかけるだけで会話＆割り込み対応（常時通話モード）">
+              📞 ハンズフリー対話: OFF
+            </button>
             <label class="toggle-label" style="gap: 6px;" title="会話AIのエンジンを切り替え（ローカルLLMはOllama使用）">
               <span class="toggle-text">🧠 AI:</span>
               <select id="llm-provider-select" style="font-size: 0.78rem; padding: 3px 8px; border-radius: 6px;">
@@ -647,6 +654,7 @@
 
   <div id="toast" class="toast" role="alert" aria-live="assertive"></div>
 
+  <script src="/handsfree_vad.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

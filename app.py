@@ -270,10 +270,16 @@ def save_persona_text(text: str, person_id: str = "taku") -> None:
     pm_save_persona_text(person_id, text)
 
 
+VALID_EMOTIONS = {"smile", "laugh", "surprise", "think", "nod", "neutral"}
+_EMOTION_TAG_RE = re.compile(r"\[(smile|laugh|surprise|think|nod|neutral)\]", re.IGNORECASE)
+
+
 def clean_tts_text(text: str) -> str:
-    """TTSで変な読み上げ（アスタリスクなど）にならないようクリーンアップ"""
+    """TTSで変な読み上げ（アスタリスクや感情タグなど）にならないようクリーンアップ"""
+    # 感情タグの除去
+    t = _EMOTION_TAG_RE.sub("", text)
     # マークダウン記号やコードブロックの除去
-    t = re.sub(r"```[\s\S]*?```", "", text)
+    t = re.sub(r"```[\s\S]*?```", "", t)
     t = re.sub(r"[*#_`~>\[\]]", "", t)
     # 絵文字等のサロゲートペアや特殊文字を簡易除去
     t = re.sub(r"[\U00010000-\U0010ffff]", "", t)
@@ -1059,7 +1065,13 @@ def api_chat_stream():
         total_tts_time = 0.0
 
         try:
-            speed_instruction = f"{system_prompt}\n\n【最重要ルール】音声合成と映像生成を高速化するため、必ず1文（35文字以内）のテンポの良い短文で、自然な日本語のみで返答してください（英語・絵文字は使わないこと）。"
+            speed_instruction = (
+                f"{system_prompt}\n\n"
+                "【最重要ルール】\n"
+                "1. 返答の先頭に必ず感情タグを1つだけ付けてください（[smile] / [laugh] / [surprise] / [think] / [nod] / [neutral] のいずれか）。\n"
+                "2. タグの直後に、音声合成と映像生成を高速化するため、必ず1文（35文字以内）のテンポの良い短文で自然な日本語のみで返答してください（英語・絵文字は使わないこと）。\n"
+                "例: [smile]おっ、こんにちは！今日も元気にしてた？"
+            )
             t_gemini_start = time.time()
             provider_label = "gemini"
 
@@ -1131,6 +1143,8 @@ def api_chat_stream():
             if v_avatar and not (AVATARS_DIR / v_avatar).exists():
                 v_avatar = ""
 
+            detected_emotion = "neutral"
+
             def process_sentence(sentence_text: str):
                 nonlocal segment_index, total_tts_time, t_first_audio
                 clean_s = clean_tts_text(sentence_text)
@@ -1157,6 +1171,7 @@ def api_chat_stream():
                                 clean_s,
                                 p_name_str,
                                 req_source=v_avatar,
+                                emotion=detected_emotion,
                             )
                             avatar_task_ids.append(seg_task_id)
 
@@ -1164,6 +1179,7 @@ def api_chat_stream():
                             "type": "audio_segment",
                             "index": segment_index,
                             "text": clean_s,
+                            "emotion": detected_emotion,
                             "audio_base64": b64,
                             "audio_mime": audio_mime,
                             "latency_sec": now_since_start,
@@ -1181,12 +1197,47 @@ def api_chat_stream():
             # 1回の返答（短文）は分割せず一括で合成して声質を100%統一する
             use_coherent_single_shot = tts_provider.startswith("gemini") or tts_provider == "local"
             min_split_len = 85 if use_coherent_single_shot else (8 if avatar_mode else 12)
+            emotion_parsed = False
+            leading_buf = ""
+
             for chunk_text in text_chunk_iter:
                 if not chunk_text:
                     continue
 
                 if t_gemini_first is None:
                     t_gemini_first = round(time.time() - t_gemini_start, 2)
+
+                if not emotion_parsed:
+                    leading_buf += chunk_text
+                    stripped_lead = leading_buf.lstrip()
+                    if not stripped_lead:
+                        continue
+                    if stripped_lead.startswith("["):
+                        if "]" in stripped_lead:
+                            end_idx = stripped_lead.index("]")
+                            cand_tag = stripped_lead[1:end_idx].strip().lower()
+                            if cand_tag in VALID_EMOTIONS:
+                                detected_emotion = cand_tag
+                            chunk_text = stripped_lead[end_idx + 1:].lstrip()
+                            emotion_parsed = True
+                            yield f"data: {json.dumps({'type': 'emotion', 'emotion': detected_emotion}, ensure_ascii=False)}\n\n"
+                        elif len(stripped_lead) > 16:
+                            chunk_text = leading_buf
+                            emotion_parsed = True
+                            yield f"data: {json.dumps({'type': 'emotion', 'emotion': detected_emotion}, ensure_ascii=False)}\n\n"
+                        else:
+                            continue
+                    else:
+                        chunk_text = leading_buf
+                        emotion_parsed = True
+                        yield f"data: {json.dumps({'type': 'emotion', 'emotion': detected_emotion}, ensure_ascii=False)}\n\n"
+
+                if not chunk_text:
+                    continue
+
+                chunk_text = _EMOTION_TAG_RE.sub("", chunk_text)
+                if not chunk_text:
+                    continue
 
                 full_reply_chunks.append(chunk_text)
                 sentence_buffer += chunk_text
@@ -1209,6 +1260,14 @@ def api_chat_stream():
                             yield audio_event
                     else:
                         break
+
+            # 先頭タグ待機バッファに残りがあればフラッシュ
+            if not emotion_parsed and leading_buf.strip():
+                rem_txt = _EMOTION_TAG_RE.sub("", leading_buf).strip()
+                if rem_txt:
+                    full_reply_chunks.append(rem_txt)
+                    sentence_buffer += rem_txt
+                    yield f"data: {json.dumps({'type': 'text_chunk', 'text': rem_txt}, ensure_ascii=False)}\n\n"
 
             # 残りのテキスト
             if sentence_buffer.strip():
@@ -1252,10 +1311,10 @@ def api_chat_stream():
             # すでに文単位で先行開始済みのタスクがあればそれを使用し、なければここで起動
             avatar_task_id = avatar_task_ids[0] if avatar_task_ids else None
             if avatar_mode and raw_audio_segments and not avatar_task_ids:
-                avatar_task_id = start_avatar_task_async(raw_audio_segments, full_reply, p_name_str, req_source=v_avatar)
+                avatar_task_id = start_avatar_task_async(raw_audio_segments, full_reply, p_name_str, req_source=v_avatar, emotion=detected_emotion)
                 avatar_task_ids.append(avatar_task_id)
 
-            yield f"data: {json.dumps({'type': 'done', 'reply': full_reply, 'voice': voice, 'timing': timing_info, 'avatar_task_id': avatar_task_id, 'avatar_task_ids': avatar_task_ids}, ensure_ascii=False)}\n\n"
+            yield f"data: {json.dumps({'type': 'done', 'reply': full_reply, 'voice': voice, 'emotion': detected_emotion, 'timing': timing_info, 'avatar_task_id': avatar_task_id, 'avatar_task_ids': avatar_task_ids}, ensure_ascii=False)}\n\n"
 
         except Exception as e:
             print(f"[DEBUG] ストリーミング処理エラー: {e}", flush=True)
@@ -1832,6 +1891,10 @@ def get_idle_video_urls_for_source(source_filename: str, trigger_if_missing: boo
                 continue
         missing_any = True
 
+    listen_path = VIDEOS_DIR / f"listen_{safe_stem}.mp4"
+    if not (listen_path.exists() and listen_path.stat().st_size > 1000 and listen_path.stat().st_mtime >= src_path.stat().st_mtime):
+        missing_any = True
+
     if missing_any and trigger_if_missing and source_filename not in _idle_generating_set:
         _idle_generating_set.add(source_filename)
         from ditto_engine import warmup_ditto_Async
@@ -1847,6 +1910,135 @@ def get_idle_video_url_for_source(source_filename: str, trigger_if_missing: bool
     """指定された顔画像に対応する待機用ループ動画URL（先頭1件）を返す"""
     urls = get_idle_video_urls_for_source(source_filename, trigger_if_missing=trigger_if_missing)
     return urls[0] if urls else None
+
+
+def get_listen_video_url_for_source(source_filename: str) -> str | None:
+    """指定された顔画像に対応する傾聴・うなずきループ動画URL (listen_*.mp4) を返す"""
+    if not source_filename:
+        return None
+    src_path = AVATARS_DIR / source_filename
+    if not src_path.exists() or src_path.suffix.lower() == ".mp4":
+        return None
+    safe_stem = "".join(c if c.isalnum() or c in "._-" else "_" for c in src_path.stem)
+    listen_name = f"listen_{safe_stem}.mp4"
+    listen_path = VIDEOS_DIR / listen_name
+    if listen_path.exists() and listen_path.stat().st_size > 1000:
+        if listen_path.stat().st_mtime >= src_path.stat().st_mtime:
+            return f"/videos/{listen_name}?v={int(listen_path.stat().st_mtime)}"
+    return None
+
+
+_filler_generating_lock = threading.Lock()
+_filler_generating_set: set[str] = set()
+
+
+def _filler_provider_tag(tts_provider: str) -> str:
+    tp = (tts_provider or "fish").strip().lower()
+    if tp == "local":
+        return "local"
+    if tp.startswith("gemini"):
+        return "gemini"
+    return "fish"
+
+
+def get_filler_videos_for(
+    source_filename: str,
+    voice_name: str,
+    tts_provider: str = "fish",
+    trigger_if_missing: bool = True,
+) -> tuple[list[dict], bool]:
+    """
+    指定した (顔画像, 声, TTS種別) の事前生成済み相槌動画一覧を返す。
+    未生成のクリップがあればバックグラウンドで自動生成を開始する。
+    """
+    from ditto_engine import FILLER_PRESETS, generate_talking_video
+
+    if not source_filename or not voice_name:
+        return [], False
+    src_path = AVATARS_DIR / source_filename
+    if not src_path.exists() or src_path.suffix.lower() == ".mp4":
+        return [], False
+
+    safe_avatar = "".join(c if c.isalnum() or c in "._-" else "_" for c in src_path.stem)
+    safe_voice = "".join(c if c.isalnum() or c in "._-" else "_" for c in voice_name)
+    ptag = _filler_provider_tag(tts_provider)
+    gen_key = f"{safe_avatar}|{safe_voice}|{ptag}"
+
+    ready_clips: list[dict] = []
+    missing_presets: list[dict] = []
+
+    for preset in FILLER_PRESETS:
+        fname = f"filler_{safe_avatar}_{safe_voice}_{ptag}_{preset['id']}.mp4"
+        fpath = VIDEOS_DIR / fname
+        if fpath.exists() and fpath.stat().st_size > 2000 and fpath.stat().st_mtime >= src_path.stat().st_mtime:
+            ready_clips.append({
+                "id": preset["id"],
+                "text": preset["text"],
+                "emotion": preset["emotion"],
+                "url": f"/videos/{fname}?v={int(fpath.stat().st_mtime)}",
+            })
+        else:
+            missing_presets.append(preset)
+
+    is_generating = False
+    if missing_presets and trigger_if_missing:
+        with _filler_generating_lock:
+            if gen_key not in _filler_generating_set:
+                _filler_generating_set.add(gen_key)
+                should_start = True
+            else:
+                should_start = False
+            is_generating = True
+
+        if should_start:
+            def _bg_build_fillers():
+                import subprocess
+                import imageio_ffmpeg
+                ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+                try:
+                    for p in missing_presets:
+                        out_name = f"filler_{safe_avatar}_{safe_voice}_{ptag}_{p['id']}.mp4"
+                        out_path = VIDEOS_DIR / out_name
+                        if out_path.exists() and out_path.stat().st_size > 2000:
+                            continue
+                        raw_path = VIDEOS_DIR / f"filler_wav_{safe_avatar}_{p['id']}_{int(time.time()*1000)}.bin"
+                        wav_path = VIDEOS_DIR / f"filler_wav_{safe_avatar}_{p['id']}_{int(time.time()*1000)}.wav"
+                        try:
+                            audio_b = synthesize_speech_segment(p["text"], voice_name, tts_provider=tts_provider)
+                            raw_path.write_bytes(audio_b)
+                            subprocess.run(
+                                [ffmpeg_exe, "-loglevel", "error", "-y", "-i", str(raw_path), "-ar", "16000", "-ac", "1", str(wav_path)],
+                                check=True,
+                            )
+                            generate_talking_video(
+                                audio_path=wav_path,
+                                source_path=src_path,
+                                output_path=out_path,
+                                sampling_timesteps=10,
+                                frame_stride=2,
+                                max_size=512,
+                                emotion=p["emotion"],
+                            )
+                            print(f"[FillerGen] Ready: {out_name}", flush=True)
+                        except Exception as fe:
+                            print(f"[FillerGen] Skip {out_name}: {fe}", flush=True)
+                        finally:
+                            for tp in (raw_path, wav_path):
+                                if tp.exists():
+                                    try:
+                                        tp.unlink()
+                                    except Exception:
+                                        pass
+                finally:
+                    with _filler_generating_lock:
+                        _filler_generating_set.discard(gen_key)
+
+            threading.Thread(target=_bg_build_fillers, daemon=True).start()
+    else:
+        with _filler_generating_lock:
+            is_generating = gen_key in _filler_generating_set
+
+    return ready_clips, is_generating
 
 
 def update_avatar_state(**kwargs):
@@ -1885,12 +2077,14 @@ def api_get_avatar_sources():
             current = files[0]["filename"]
             _avatar_state["source_filename"] = current
     idle_urls = get_idle_video_urls_for_source(current, trigger_if_missing=True) if current else []
+    listen_url = get_listen_video_url_for_source(current) if current else None
     return jsonify(
         sources=files,
         current_source=current,
         current_url=f"/avatars/{current}" if current else None,
         idle_video_url=idle_urls[0] if idle_urls else None,
         idle_video_urls=idle_urls,
+        listen_video_url=listen_url,
     )
 
 
@@ -1911,14 +2105,17 @@ def api_set_or_upload_avatar_source():
         st = update_avatar_state(source_filename=safe_name)
         warmup_ditto_Async(save_path, VIDEOS_DIR)
         idle_urls = get_idle_video_urls_for_source(safe_name, trigger_if_missing=False)
+        listen_url = get_listen_video_url_for_source(safe_name)
         st["idle_video_url"] = idle_urls[0] if idle_urls else None
         st["idle_video_urls"] = idle_urls
+        st["listen_video_url"] = listen_url
         return jsonify(
             status="ok",
             current_source=safe_name,
             current_url=f"/avatars/{safe_name}",
             idle_video_url=st["idle_video_url"],
             idle_video_urls=idle_urls,
+            listen_video_url=listen_url,
             state=st,
         )
 
@@ -1929,14 +2126,17 @@ def api_set_or_upload_avatar_source():
     st = update_avatar_state(source_filename=filename)
     warmup_ditto_Async(AVATARS_DIR / filename, VIDEOS_DIR)
     idle_urls = get_idle_video_urls_for_source(filename, trigger_if_missing=False)
+    listen_url = get_listen_video_url_for_source(filename)
     st["idle_video_url"] = idle_urls[0] if idle_urls else None
     st["idle_video_urls"] = idle_urls
+    st["listen_video_url"] = listen_url
     return jsonify(
         status="ok",
         current_source=filename,
         current_url=f"/avatars/{filename}",
         idle_video_url=st["idle_video_url"],
         idle_video_urls=idle_urls,
+        listen_video_url=listen_url,
         state=st,
     )
 
@@ -1951,7 +2151,61 @@ def api_get_avatar_state():
     idle_urls = get_idle_video_urls_for_source(src, trigger_if_missing=True) if src else []
     st["idle_video_url"] = idle_urls[0] if idle_urls else None
     st["idle_video_urls"] = idle_urls
+    st["listen_video_url"] = get_listen_video_url_for_source(src) if src else None
     return jsonify(st)
+
+
+@app.get("/api/avatar/fillers")
+def api_get_avatar_fillers():
+    """事前生成済みの即時相槌リアクション動画一覧を返す（未生成なら裏で生成開始）"""
+    voice = str(request.args.get("voice", "")).strip()
+    source = str(request.args.get("source", "")).strip()
+    tts_provider = str(request.args.get("tts_provider", "fish")).strip().lower()
+    trigger = str(request.args.get("trigger", "1")).strip() != "0"
+
+    if not source:
+        with _avatar_state_lock:
+            source = _avatar_state.get("source_filename", "")
+    if not voice:
+        voices = load_voices()
+        voice = next(iter(voices.keys()), "")
+
+    clips, generating = get_filler_videos_for(
+        source_filename=source,
+        voice_name=voice,
+        tts_provider=tts_provider,
+        trigger_if_missing=trigger,
+    )
+    return jsonify(
+        source=source,
+        voice=voice,
+        tts_provider=tts_provider,
+        fillers=clips,
+        ready=len(clips) > 0,
+        generating=generating,
+    )
+
+
+@app.post("/api/avatar/fillers/prepare")
+def api_prepare_avatar_fillers():
+    """指定した (顔画像, 声, TTS種別) の相槌リアクション動画の事前生成を明示開始する"""
+    data = request.get_json(silent=True) or {}
+    voice = str(data.get("voice", "")).strip()
+    source = str(data.get("source", "")).strip()
+    tts_provider = str(data.get("tts_provider", "fish")).strip().lower()
+    if not source:
+        with _avatar_state_lock:
+            source = _avatar_state.get("source_filename", "")
+    if not voice:
+        voices = load_voices()
+        voice = next(iter(voices.keys()), "")
+    clips, generating = get_filler_videos_for(
+        source_filename=source,
+        voice_name=voice,
+        tts_provider=tts_provider,
+        trigger_if_missing=True,
+    )
+    return jsonify(status="ok", fillers=clips, generating=generating)
 
 
 _avatar_tasks_lock = threading.Lock()
@@ -1963,6 +2217,7 @@ def run_avatar_generation_from_bytes(
     reply_text: str,
     persona_name: str = "AI",
     req_source: str = "",
+    emotion: str = "neutral",
 ) -> dict:
     """サーバー上の音声バイト列から直接リップシンク映像を生成し、結果辞書を返す"""
     with _avatar_state_lock:
@@ -2035,6 +2290,7 @@ def run_avatar_generation_from_bytes(
         sampling_timesteps=10,
         frame_stride=3,
         max_size=512,
+        emotion=emotion,
     )
 
     if merged_wav_path.exists():
@@ -2096,10 +2352,10 @@ _pending_delete_set: set[str] = set()
 
 
 def cleanup_talk_videos() -> None:
-    """待機映像 (idle_*.mp4) 以外の一時発話動画・中間ファイルをすべて削除する"""
+    """待機・傾聴・相槌キャッシュ映像 (idle_/listen_/filler_) 以外の一時発話動画・中間ファイルをすべて削除する"""
     if not VIDEOS_DIR.exists():
         return
-    for pattern in ("talk_*.mp4", "*.tmp.mp4", "seg_*.mp3", "audio_*.wav", "concat_*.txt", "silent_idle_*.wav"):
+    for pattern in ("talk_*.mp4", "*.tmp.mp4", "seg_*.mp3", "audio_*.wav", "concat_*.txt", "silent_idle_*.wav", "silent_listen_*.wav", "filler_wav_*"):
         for p in VIDEOS_DIR.glob(pattern):
             try:
                 p.unlink()
@@ -2165,6 +2421,7 @@ def start_avatar_task_async(
     reply_text: str,
     persona_name: str,
     req_source: str = "",
+    emotion: str = "neutral",
 ) -> str:
     """TTS完了直後にバックグラウンドで動画生成を即時スタートし、task_idを返す"""
     import uuid
@@ -2181,7 +2438,13 @@ def start_avatar_task_async(
 
     def _worker():
         try:
-            res = run_avatar_generation_from_bytes(raw_audio_list, reply_text, persona_name, req_source=req_source)
+            res = run_avatar_generation_from_bytes(
+                raw_audio_list,
+                reply_text,
+                persona_name,
+                req_source=req_source,
+                emotion=emotion,
+            )
             task_entry["result"] = res
         except Exception as e:
             import traceback
@@ -2224,6 +2487,7 @@ def api_generate_avatar_video():
     reply_text = str(data.get("text", "")).strip()
     persona_name = str(data.get("persona_name", "AI")).strip()
     req_source = str(data.get("source_filename", "")).strip()
+    emotion = str(data.get("emotion", "neutral")).strip().lower()
 
     try:
         raw_audio_list = []
@@ -2231,7 +2495,7 @@ def api_generate_avatar_video():
             if "," in b64_str:
                 _, b64_str = b64_str.split(",", 1)
             raw_audio_list.append(base64.b64decode(b64_str))
-        res_dict = run_avatar_generation_from_bytes(raw_audio_list, reply_text, persona_name, req_source)
+        res_dict = run_avatar_generation_from_bytes(raw_audio_list, reply_text, persona_name, req_source, emotion=emotion)
         return jsonify(res_dict)
     except Exception as e:
         import traceback

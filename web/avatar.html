@@ -243,6 +243,46 @@
       0%, 100% { transform: scale(1); }
       50% { transform: scale(1.08); }
     }
+
+    /* 展示用ハンズフリー常時対話トグル（文字なし・マイクの左隣） */
+    .avatar-hf-btn {
+      position: fixed;
+      right: 92px;
+      bottom: 30px;
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(16, 20, 38, 0.48);
+      backdrop-filter: blur(10px);
+      color: #fff;
+      font-size: 1.2rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 25;
+      opacity: 0.4;
+      transition: all 0.2s ease;
+    }
+    .avatar-hf-btn:hover {
+      opacity: 1;
+      border-color: #4ade80;
+      transform: scale(1.06);
+    }
+    .avatar-hf-btn.is-active {
+      opacity: 0.92;
+      background: rgba(34, 197, 94, 0.32);
+      border-color: #4ade80;
+      box-shadow: 0 0 18px rgba(74, 222, 128, 0.55);
+    }
+    .avatar-hf-btn.is-hearing {
+      opacity: 1;
+      background: rgba(239, 68, 68, 0.8);
+      border-color: #fca5a5;
+      box-shadow: 0 0 22px rgba(239, 68, 68, 0.75);
+      animation: micPulse 0.9s ease-in-out infinite;
+    }
   </style>
 </head>
 <body>
@@ -282,8 +322,10 @@
     <div id="subtitle-text" class="subtitle-text"></div>
   </div>
 
+  <button id="avatar-hf-btn" class="avatar-hf-btn" type="button" title="ハンズフリー常時対話 ON/OFF（Hキー）" aria-label="ハンズフリー対話">📞</button>
   <button id="avatar-mic-btn" class="avatar-mic-btn" type="button" title="音声で話しかける（Spaceキーでも操作可）" aria-label="音声入力">🎤</button>
 
+  <script src="/handsfree_vad.js"></script>
   <script>
     const idleImg = document.getElementById("avatar-idle-img");
     const idleVideoEl = document.getElementById("avatar-idle-video");
@@ -307,6 +349,12 @@
     let currentIdleVideoUrl = "";
     let idleVideoPlaylist = [];
     let currentIdleIdx = 0;
+    let listenVideoUrl = "";
+    let isAvatarListening = false;
+    let avatarFillerClips = [];
+    let lastAvatarFillerIdx = -1;
+    let avChatAbortController = null;
+    let avTurnSeq = 0;
 
     function pickNextIdleIndex() {
       if (idleVideoPlaylist.length <= 1) return 0;
@@ -319,6 +367,7 @@
 
     function playIdleIndex(idx) {
       if (!idleVideoPlaylist.length) return;
+      if (isAvatarListening && listenVideoUrl) return;
       currentIdleIdx = idx % idleVideoPlaylist.length;
       const targetUrl = idleVideoPlaylist[currentIdleIdx];
       currentIdleVideoUrl = targetUrl;
@@ -331,13 +380,31 @@
       idleVideoEl.play().catch(() => {});
     }
 
+    function setAvatarListeningMode(listening) {
+      const next = Boolean(listening);
+      if (isAvatarListening === next) return;
+      isAvatarListening = next;
+      if (next && listenVideoUrl) {
+        idleVideoEl.loop = true;
+        idleVideoEl.src = listenVideoUrl;
+        idleVideoEl.classList.add("is-ready");
+        idleVideoEl.play().catch(() => {});
+      } else if (!next && idleVideoPlaylist.length > 0) {
+        playIdleIndex(currentIdleIdx);
+      }
+    }
+
     idleVideoEl.addEventListener("ended", () => {
+      if (isAvatarListening) return;
       if (idleVideoPlaylist.length > 1) {
         playIdleIndex(pickNextIdleIndex());
       }
     });
 
-    function setIdleLoopVideo(idleUrlsOrSingle) {
+    function setIdleLoopVideo(idleUrlsOrSingle, nextListenUrl = undefined) {
+      if (nextListenUrl !== undefined) {
+        listenVideoUrl = nextListenUrl || "";
+      }
       const list = Array.isArray(idleUrlsOrSingle)
         ? idleUrlsOrSingle.filter(Boolean)
         : (idleUrlsOrSingle ? [idleUrlsOrSingle] : []);
@@ -350,6 +417,7 @@
       }
       const sameList = list.length === idleVideoPlaylist.length && list.every((u, i) => u === idleVideoPlaylist[i]);
       idleVideoPlaylist = list;
+      if (isAvatarListening && listenVideoUrl) return;
       idleVideoEl.loop = (idleVideoPlaylist.length === 1);
       if (sameList && idleVideoEl.classList.contains("is-ready")) {
         if (idleVideoEl.paused) idleVideoEl.play().catch(() => {});
@@ -363,6 +431,21 @@
       playIdleIndex(0);
     }
 
+    function bargeInAvatarStop() {
+      avTurnSeq += 1;
+      if (avChatAbortController) {
+        try { avChatAbortController.abort(); } catch (_) {}
+        avChatAbortController = null;
+      }
+      avatarVideoQueue.length = 0;
+      isPlayingAvatarQueue = false;
+      try { videoEl.pause(); } catch (_) {}
+      videoEl.classList.remove("is-playing");
+      videoEl.removeAttribute("src");
+      avIsBusy = false;
+      setAvatarMicState("idle");
+    }
+
     // BroadcastChannel でチャット画面からの即時イベントも受信
     const bc = ("BroadcastChannel" in window) ? new BroadcastChannel("mirai_avatar_channel") : null;
     if (bc) {
@@ -370,6 +453,12 @@
         const msg = ev.data || {};
         if (msg.type === "state_update" && msg.state) {
           applyAvatarState(msg.state);
+        } else if (msg.type === "play_filler" && msg.url) {
+          playAvatarVideo(msg.url);
+        } else if (msg.type === "barge_in") {
+          bargeInAvatarStop();
+        } else if (msg.type === "listening_state") {
+          setAvatarListeningMode(Boolean(msg.listening));
         }
       };
     }
@@ -389,7 +478,8 @@
           currentSourceFilename = data.current_source;
           sourceSelect.value = data.current_source;
           idleImg.src = `/avatars/${encodeURIComponent(data.current_source)}`;
-          setIdleLoopVideo(data.idle_video_urls || data.idle_video_url || null);
+          setIdleLoopVideo(data.idle_video_urls || data.idle_video_url || null, data.listen_video_url || "");
+          refreshAvatarFillers({ trigger: true });
         }
       } catch (e) {
         console.warn("Failed to load avatar sources:", e);
@@ -545,7 +635,7 @@
         }
       }
       if (st.idle_video_urls || st.idle_video_url) {
-        setIdleLoopVideo(st.idle_video_urls || st.idle_video_url);
+        setIdleLoopVideo(st.idle_video_urls || st.idle_video_url, st.listen_video_url || "");
       }
 
       if (st.reply_text) {
@@ -589,7 +679,7 @@
               idleImg.src = `/avatars/${encodeURIComponent(st.source_filename)}`;
             }
             if (st.idle_video_urls || st.idle_video_url) {
-              setIdleLoopVideo(st.idle_video_urls || st.idle_video_url);
+              setIdleLoopVideo(st.idle_video_urls || st.idle_video_url, st.listen_video_url || "");
             }
           } else {
             applyAvatarState(st);
@@ -630,6 +720,7 @@
     }
 
     function setAvatarMicState(state) {
+      setAvatarListeningMode(state === "recording");
       if (!avatarMicBtn) return;
       avatarMicBtn.classList.remove("is-recording", "is-busy");
       if (state === "recording") {
@@ -643,7 +734,42 @@
       }
     }
 
-    async function fetchAndPlayTaskVideo(taskId, segText, segB64) {
+    async function refreshAvatarFillers({ trigger = true } = {}) {
+      try {
+        const voice = await resolveActiveVoice();
+        const ttsProvider = localStorage.getItem("mirai-voice:tts-provider") || "fish";
+        const q = new URLSearchParams({
+          voice,
+          source: currentSourceFilename || "",
+          tts_provider: ttsProvider,
+          trigger: trigger ? "1" : "0",
+        });
+        const res = await fetch(`/api/avatar/fillers?${q.toString()}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        avatarFillerClips = data.fillers || [];
+      } catch (_) {}
+    }
+
+    function playAvatarInstantFiller() {
+      if (localStorage.getItem("mirai-voice:instant-filler") === "0") return false;
+      if (!avatarFillerClips.length) {
+        refreshAvatarFillers({ trigger: true });
+        return false;
+      }
+      let idx = Math.floor(Math.random() * avatarFillerClips.length);
+      if (avatarFillerClips.length > 1 && idx === lastAvatarFillerIdx) {
+        idx = (idx + 1) % avatarFillerClips.length;
+      }
+      lastAvatarFillerIdx = idx;
+      const clip = avatarFillerClips[idx];
+      if (!clip || !clip.url) return false;
+      playAvatarVideo(clip.url);
+      return true;
+    }
+
+    async function fetchAndPlayTaskVideo(taskId, segText, segB64, emotion = "neutral", myTurnSeq = null) {
+      if (myTurnSeq !== null && myTurnSeq !== avTurnSeq) return;
       try {
         const res = await fetch("/api/avatar/generate", {
           method: "POST",
@@ -652,11 +778,16 @@
             task_id: taskId,
             text: segText,
             source_filename: currentSourceFilename,
+            emotion,
             audio_base64_list: segB64 ? [segB64] : [],
           }),
         });
         const data = await res.json();
         if (!res.ok) return;
+        if (myTurnSeq !== null && myTurnSeq !== avTurnSeq) {
+          if (data.video_url) notifyVideoPlayed(data.video_url);
+          return;
+        }
         if (data.video_id && data.video_id > lastVideoId) {
           lastVideoId = data.video_id;
         }
@@ -674,6 +805,17 @@
       if (!msg || avIsBusy) return;
       avIsBusy = true;
       setAvatarMicState("busy");
+      setAvatarListeningMode(false);
+
+      avTurnSeq += 1;
+      const myTurnSeq = avTurnSeq;
+      if (avChatAbortController) {
+        try { avChatAbortController.abort(); } catch (_) {}
+      }
+      avChatAbortController = new AbortController();
+
+      // 話し終わった瞬間に事前生成済みの相槌クリップを即再生
+      playAvatarInstantFiller();
 
       const voice = await resolveActiveVoice();
       const personId = localStorage.getItem("mirai-voice:current-persona") || "taku";
@@ -682,12 +824,14 @@
       const ttsProvider = localStorage.getItem("mirai-voice:tts-provider") || "fish";
 
       let fullReply = "";
+      let detectedEmo = "neutral";
       let chain = Promise.resolve();
 
       try {
         const res = await fetch("/api/chat/stream", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: avChatAbortController.signal,
           body: JSON.stringify({
             message: msg,
             voice,
@@ -709,6 +853,7 @@
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
+          if (myTurnSeq !== avTurnSeq) break;
           buffer += decoder.decode(value, { stream: true });
           const lines = buffer.split("\n\n");
           buffer = lines.pop();
@@ -721,13 +866,16 @@
             let payload;
             try { payload = JSON.parse(jsonStr); } catch (_) { continue; }
 
-            if (payload.type === "text_chunk") {
+            if (payload.type === "emotion" && payload.emotion) {
+              detectedEmo = payload.emotion;
+            } else if (payload.type === "text_chunk") {
               fullReply += payload.text;
             } else if (payload.type === "audio_segment" && payload.avatar_task_id) {
               const tId = payload.avatar_task_id;
               const sTxt = payload.text;
               const sB64 = payload.audio_base64;
-              chain = chain.then(() => fetchAndPlayTaskVideo(tId, sTxt, sB64));
+              const sEmo = payload.emotion || detectedEmo;
+              chain = chain.then(() => fetchAndPlayTaskVideo(tId, sTxt, sB64, sEmo, myTurnSeq));
             } else if (payload.type === "done") {
               avatarChatHistory.push({ role: "user", text: msg });
               avatarChatHistory.push({ role: "model", text: fullReply });
@@ -740,10 +888,15 @@
         }
         await chain;
       } catch (err) {
-        console.warn("Avatar voice chat error:", err);
+        if (!err || err.name !== "AbortError") {
+          console.warn("Avatar voice chat error:", err);
+        }
       } finally {
-        avIsBusy = false;
-        setAvatarMicState("idle");
+        if (myTurnSeq === avTurnSeq) {
+          avChatAbortController = null;
+          avIsBusy = false;
+          setAvatarMicState("idle");
+        }
       }
     }
 
@@ -865,10 +1018,89 @@
       });
     }
 
+    /* ---------- 別画面でのハンズフリー常時対話 (VAD + 割り込み) ---------- */
+    const avatarHfBtn = document.getElementById("avatar-hf-btn");
+    let avVad = null;
+    let avHandsFreeOn = false;
+    let avVadTranscribing = false;
+
+    function updateAvatarHfUi(hearing = false) {
+      if (!avatarHfBtn) return;
+      avatarHfBtn.classList.toggle("is-active", avHandsFreeOn && !hearing);
+      avatarHfBtn.classList.toggle("is-hearing", avHandsFreeOn && hearing);
+      avatarHfBtn.textContent = !avHandsFreeOn ? "📞" : (hearing ? "🗣️" : "🟢");
+    }
+
+    async function toggleAvatarHandsFree() {
+      if (avHandsFreeOn) {
+        avHandsFreeOn = false;
+        if (avVad) {
+          avVad.stop();
+          avVad = null;
+        }
+        setAvatarListeningMode(false);
+        updateAvatarHfUi(false);
+        return;
+      }
+      if (typeof window.HandsFreeVAD !== "function") return;
+
+      avVad = new window.HandsFreeVAD({
+        isAiSpeaking: () => isPlayingAvatarQueue || avIsBusy,
+        onBargeIn: () => {
+          bargeInAvatarStop();
+        },
+        onListeningChange: (listening) => {
+          setAvatarListeningMode(listening);
+          updateAvatarHfUi(listening);
+        },
+        onSpeechEnd: async (wavBlob) => {
+          if (avVadTranscribing) return;
+          avVadTranscribing = true;
+          setAvatarMicState("busy");
+          try {
+            const fd = new FormData();
+            fd.append("audio", wavBlob, "avatar_vad.wav");
+            const res = await fetch("/api/stt", { method: "POST", body: fd });
+            const data = await res.json();
+            const txt = (data.text || "").trim();
+            if (res.ok && txt) {
+              await sendVoiceMessageFromAvatar(txt);
+            } else {
+              setAvatarMicState("idle");
+            }
+          } catch (_) {
+            setAvatarMicState("idle");
+          } finally {
+            avVadTranscribing = false;
+          }
+        },
+        onError: () => {
+          avHandsFreeOn = false;
+          updateAvatarHfUi(false);
+        },
+      });
+      const ok = await avVad.start();
+      if (ok) {
+        avHandsFreeOn = true;
+        updateAvatarHfUi(false);
+        refreshAvatarFillers({ trigger: true });
+      }
+    }
+
+    if (avatarHfBtn) {
+      avatarHfBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        toggleAvatarHandsFree();
+      });
+    }
+
     document.addEventListener("keydown", (e) => {
       if (e.code === "Space" && !e.repeat) {
         e.preventDefault();
         toggleAvatarMic();
+      } else if (e.code === "KeyH" && !e.repeat) {
+        e.preventDefault();
+        toggleAvatarHandsFree();
       }
     });
   </script>

@@ -119,6 +119,167 @@ IDLE_PRESETS = [
     },
 ]
 
+LISTEN_PRESET = {
+    "label": "傾聴・うなずき",
+    "blink_pattern": [16, 22, 10, 26],
+}
+
+FILLER_PRESETS = [
+    {"id": "nod", "text": "うんうん、なるほどね。", "emotion": "nod"},
+    {"id": "think", "text": "あー、えっとね。", "emotion": "think"},
+    {"id": "smile", "text": "へー、そうなんだ。", "emotion": "smile"},
+]
+
+
+def _build_emotion_ctrl_info(emotion: str, n_frames: int) -> tuple[dict, dict]:
+    """
+    Build per-frame Ditto ctrl_info and use_d_keys matching the detected conversational emotion.
+    Smoothly ramps in/out at clip edges so transitions between idle and talking stay seamless.
+    """
+    emo = (emotion or "neutral").strip().lower()
+    n = max(1, int(n_frames))
+    ctrl_info: dict[int, dict] = {}
+    use_d_keys = {"exp": 1.0, "pitch": 1.0, "yaw": 1.0, "roll": 1.0, "t": 1.0}
+
+    if emo == "smile":
+        use_d_keys["exp"] = 1.12
+    elif emo == "laugh":
+        use_d_keys["exp"] = 1.22
+        use_d_keys["pitch"] = 1.10
+    elif emo == "surprise":
+        use_d_keys["exp"] = 1.18
+    elif emo == "think":
+        use_d_keys["exp"] = 0.95
+    elif emo == "nod":
+        use_d_keys["exp"] = 1.05
+
+    ramp = min(6, max(2, n // 5))
+    for i in range(n + 5):
+        if i < ramp:
+            env = float(np.sin(0.5 * np.pi * (i / float(ramp))))
+        elif i >= n - ramp:
+            rem = max(0, n - 1 - i)
+            env = float(np.sin(0.5 * np.pi * (rem / float(ramp))))
+        else:
+            env = 1.0
+        t_sec = i / 25.0
+
+        if emo == "smile":
+            d_pitch = (-1.1 + 1.4 * np.sin(2.0 * np.pi * 0.7 * t_sec)) * env
+            d_yaw = (1.6 * np.sin(2.0 * np.pi * 0.45 * t_sec)) * env
+            d_roll = (2.4 + 0.9 * np.sin(2.0 * np.pi * 0.5 * t_sec)) * env
+            d_gaze = (0.4 * np.sin(2.0 * np.pi * 0.5 * t_sec) * env, 0.8 * env)
+            ctrl_info[i] = {"delta_pitch": float(d_pitch), "delta_yaw": float(d_yaw), "delta_roll": float(d_roll), "delta_gaze": (float(d_gaze[0]), float(d_gaze[1]))}
+        elif emo == "laugh":
+            d_pitch = (-0.6 + 3.4 * np.sin(2.0 * np.pi * 2.4 * t_sec)) * env
+            d_yaw = (2.0 * np.sin(2.0 * np.pi * 0.8 * t_sec)) * env
+            d_roll = (2.8 * np.sin(2.0 * np.pi * 1.1 * t_sec)) * env
+            d_t = np.array([[0.0, float(0.0028 * np.sin(2.0 * np.pi * 2.4 * t_sec) * env), 0.0]], dtype=np.float32)
+            ctrl_info[i] = {"delta_pitch": float(d_pitch), "delta_yaw": float(d_yaw), "delta_roll": float(d_roll), "delta_t": d_t}
+        elif emo == "surprise":
+            # Quick slight lift/head-back early in utterance, then settle
+            peak = float(np.exp(-((t_sec - 0.28) ** 2) / 0.14))
+            d_pitch = (-3.4 * peak - 0.8) * env
+            d_yaw = (1.5 * np.sin(2.0 * np.pi * 0.6 * t_sec)) * env
+            d_roll = (-1.4 * peak) * env
+            d_gaze = (0.0, float((2.8 * peak + 0.6) * env))
+            ctrl_info[i] = {"delta_pitch": float(d_pitch), "delta_yaw": float(d_yaw), "delta_roll": float(d_roll), "delta_gaze": d_gaze}
+        elif emo == "think":
+            # Thoughtful glance slightly up-right & gentle head tilt, returning to user
+            think_arc = float(np.sin(np.pi * min(1.0, i / float(max(1, n)))))
+            d_pitch = (-2.2 * think_arc) * env
+            d_yaw = (3.6 * think_arc) * env
+            d_roll = (-3.2 * think_arc) * env
+            d_gaze = (float(4.5 * think_arc * env), float(3.0 * think_arc * env))
+            ctrl_info[i] = {"delta_pitch": float(d_pitch), "delta_yaw": float(d_yaw), "delta_roll": float(d_roll), "delta_gaze": d_gaze}
+        elif emo == "nod":
+            # Two warm agreeing nods
+            nod_wave = float(np.maximum(0.0, np.sin(2.0 * np.pi * 1.35 * t_sec)))
+            d_pitch = (4.8 * nod_wave - 0.5) * env
+            d_yaw = (1.2 * np.sin(2.0 * np.pi * 0.45 * t_sec)) * env
+            d_roll = (1.4 * np.sin(2.0 * np.pi * 0.5 * t_sec)) * env
+            ctrl_info[i] = {"delta_pitch": float(d_pitch), "delta_yaw": float(d_yaw), "delta_roll": float(d_roll)}
+        else:
+            # Natural conversational micro-motion
+            d_pitch = (0.9 * np.sin(2.0 * np.pi * 0.55 * t_sec)) * env
+            d_yaw = (1.2 * np.sin(2.0 * np.pi * 0.35 * t_sec)) * env
+            d_roll = (0.8 * np.sin(2.0 * np.pi * 0.4 * t_sec)) * env
+            ctrl_info[i] = {"delta_pitch": float(d_pitch), "delta_yaw": float(d_yaw), "delta_roll": float(d_roll)}
+
+    return ctrl_info, use_d_keys
+
+
+def _generate_listening_video(
+    source_path: Path,
+    listen_mp4_path: Path,
+    duration_sec: float = 4.0,
+    force_regen: bool = False,
+) -> Path | None:
+    """Generate a seamless silent attentive-listening loop video with gentle nodding."""
+    if not force_regen and listen_mp4_path.exists() and listen_mp4_path.stat().st_size > 1000:
+        if listen_mp4_path.stat().st_mtime >= source_path.stat().st_mtime:
+            return listen_mp4_path
+
+    with _sdk_lock:
+        sdk = get_ditto_sdk()
+        import soundfile as sf
+        from inference import run as ditto_run
+
+        silent_wav_path = listen_mp4_path.parent / f"silent_{listen_mp4_path.stem}.wav"
+        silent_samples = np.zeros((int(16000 * duration_sec),), dtype=np.float32)
+        sf.write(str(silent_wav_path), silent_samples, 16000)
+
+        n_frames = int(round(duration_sec * 25))
+        ctrl_info = {}
+        for i in range(n_frames + 5):
+            theta = (2.0 * np.pi * i) / float(n_frames)
+            # Two natural rhythmic listening nods per 4s seamless cycle
+            nod1 = float(np.exp(-((theta - 1.35) ** 2) / 0.16))
+            nod2 = float(np.exp(-((theta - 4.45) ** 2) / 0.18))
+            d_pitch = 1.2 + 5.2 * nod1 + 4.0 * nod2 + 0.6 * float(np.sin(theta))
+            d_yaw = 1.4 * float(np.sin(theta))
+            d_roll = 1.6 * float(np.sin(theta + 0.4))
+            d_t = np.array([[0.0005 * float(np.sin(theta)), 0.0020 * (nod1 + nod2), 0.0]], dtype=np.float32)
+            d_gaze = (0.8 * float(np.sin(theta)), 0.6 * (nod1 + nod2))
+            ctrl_info[i] = {
+                "delta_pitch": d_pitch,
+                "delta_yaw": d_yaw,
+                "delta_roll": d_roll,
+                "delta_t": d_t,
+                "delta_gaze": d_gaze,
+            }
+
+        more_kwargs = {
+            "setup_kwargs": {
+                "sampling_timesteps": 10,
+                "max_size": 512,
+                "frame_stride": 1,
+                "use_d_keys": {"exp": 0.15, "pitch": 0.1, "yaw": 0.1, "roll": 0.1, "t": 0.1},
+                "delta_eye_open_n": LISTEN_PRESET["blink_pattern"],
+                "fade_type": "s",
+                "fade_out_keys": ("exp", "pitch", "yaw", "roll", "t"),
+                "overall_ctrl_info": {"vad_alpha": 0.0, "delta_pitch": 1.2},
+                "ctrl_info": ctrl_info,
+            },
+            "run_kwargs": {
+                "fade_in": 10,
+                "fade_out": 10,
+            },
+        }
+        t0 = time.time()
+        print(f"[DittoEngine] Generating listening nod loop for {source_path.name} -> {listen_mp4_path.name}...", flush=True)
+        try:
+            ditto_run(sdk, str(silent_wav_path), str(source_path), str(listen_mp4_path), more_kwargs=more_kwargs)
+            print(f"[DittoEngine] Listening loop ready in {time.time() - t0:.2f}s -> {listen_mp4_path.name}", flush=True)
+        finally:
+            for p in [silent_wav_path, Path(str(listen_mp4_path) + ".tmp.mp4")]:
+                if p.exists():
+                    try:
+                        p.unlink()
+                    except Exception:
+                        pass
+        return listen_mp4_path if listen_mp4_path.exists() else None
+
 
 def _generate_single_idle_video(
     source_path: Path,
@@ -227,6 +388,15 @@ def ensure_idle_videos(
         )
         if res is not None:
             results.append(res)
+
+    # Also ensure the attentive listening nod loop exists for this avatar
+    listen_mp4_path = output_dir / f"listen_{safe_stem}.mp4"
+    _generate_listening_video(
+        source_path=source_path,
+        listen_mp4_path=listen_mp4_path,
+        duration_sec=4.0,
+        force_regen=force_regen,
+    )
     return results
 
 
@@ -248,6 +418,7 @@ def generate_talking_video(
     sampling_timesteps: int = 10,
     frame_stride: int = 3,
     max_size: int = 512,
+    emotion: str = "neutral",
 ) -> tuple[Path, dict]:
     """
     Generate talking head MP4 from audio_path and source_path (image or video).
@@ -273,24 +444,29 @@ def generate_talking_video(
         except Exception:
             pass
 
+        est_frames = int(round(audio_duration_sec * 25)) if audio_duration_sec > 0 else 40
+        ctrl_info, use_d_keys = _build_emotion_ctrl_info(emotion, est_frames)
+
         from inference import run as ditto_run
         more_kwargs = {
             "setup_kwargs": {
                 "sampling_timesteps": sampling_timesteps,
                 "max_size": max_size,
                 "frame_stride": frame_stride,
+                "use_d_keys": use_d_keys,
+                "ctrl_info": ctrl_info,
                 "fade_type": "s",
                 "fade_out_keys": ("exp", "pitch", "yaw", "roll", "t"),
             },
             "run_kwargs": {
-                "fade_in": 5,
-                "fade_out": 6,
+                "fade_in": 6,
+                "fade_out": 8,
             },
         }
         t0 = time.time()
         print(
             f"[DittoEngine] Generating video: source={Path(source_path).name}, "
-            f"audio={Path(audio_path).name} ({audio_duration_sec}s, steps={sampling_timesteps}, stride={frame_stride})",
+            f"audio={Path(audio_path).name} ({audio_duration_sec}s, emo={emotion}, steps={sampling_timesteps}, stride={frame_stride})",
             flush=True,
         )
         ditto_run(sdk, audio_path, source_path, str(output_path), more_kwargs=more_kwargs)
@@ -301,7 +477,6 @@ def generate_talking_video(
                 tmp_file.unlink()
             except Exception:
                 pass
-        est_frames = int(round(audio_duration_sec * 25)) if audio_duration_sec > 0 else 0
         eff_fps = round(est_frames / gen_sec, 1) if gen_sec > 0 and est_frames > 0 else 0.0
         timing_info = {
             "sdk_load_sec": sdk_load_sec,
@@ -311,10 +486,11 @@ def generate_talking_video(
             "effective_fps": eff_fps,
             "sampling_timesteps": sampling_timesteps,
             "frame_stride": frame_stride,
+            "emotion": emotion,
         }
         print(
             f"[DittoEngine] Video generated in {gen_sec:.2f}s "
-            f"(audio={audio_duration_sec}s, frames={est_frames}, speed={eff_fps}fps) -> {output_path.name}",
+            f"(audio={audio_duration_sec}s, emo={emotion}, frames={est_frames}, speed={eff_fps}fps) -> {output_path.name}",
             flush=True,
         )
         return output_path, timing_info
