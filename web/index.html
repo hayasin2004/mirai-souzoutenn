@@ -16,55 +16,66 @@
   <div class="bg-orb orb-3" aria-hidden="true"></div>
 
   <header class="site-header">
-    <div class="brand">
-      <span class="brand-mark" aria-hidden="true">
-        <span></span><span></span><span></span><span></span>
-      </span>
-      <div>
-        <h1>Mirai Voice Studio</h1>
-        <p class="tagline">AIが人格を持って、あなたの声で話しかけてきます</p>
+    <div class="header-top-row">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </span>
+        <div>
+          <h1>Mirai Voice Studio</h1>
+          <p class="tagline">本人の顔・声・人格でリアルタイム対話する分身AIスタジオ</p>
+        </div>
       </div>
-    </div>
-    <div class="header-actions">
-      <div class="persona-switch-group">
-        <span class="persona-switch-label" aria-hidden="true">👤</span>
-        <select id="persona-select" class="persona-select" title="操作・対話するAI人物を切り替え">
-          <option value="taku">市川 拓 (たく)</option>
-        </select>
-        <button id="add-persona-btn" class="btn-subtle btn-add-persona" type="button" title="新しい人物のAIを作成">
-          ＋ 新規AI
-        </button>
-        <button id="open-wizard-btn" class="btn-subtle" type="button" style="border-color: var(--accent-1); color: #e9d5ff; background: rgba(155, 109, 255, 0.16);" title="写真撮影・音声録音・アンケートで分身AIを一括作成">
-          🚀 かんたん分身AI作成
-        </button>
+
+      <div class="header-right-cluster">
+        <div class="status-badges" aria-label="システム接続ステータス">
+          <span id="gemini-badge" class="badge badge-warn">Gemini: 確認中...</span>
+          <span id="model-badge" class="badge">TTS: s2.1-pro-free</span>
+        </div>
+        <div class="header-cta-group">
+          <button id="open-wizard-btn" class="btn-hero-wizard" type="button" title="写真撮影・音声録音・アンケートで分身AIを一括作成">
+            🚀 かんたん分身AI作成
+          </button>
+          <button id="open-avatar-win-btn" class="btn-accent-outline" type="button" title="映像だけを映す専用ウィンドウを別画面で開きます">
+            🎬 映像画面を開く
+          </button>
+        </div>
       </div>
-      <button id="open-avatar-win-btn" class="btn-subtle" type="button" style="border-color: var(--accent-2); color: var(--accent-2);" title="映像だけを映す専用ウィンドウを別画面で開きます">
-        🎬 映像画面を別ウィンドウで開く
-      </button>
-      <button id="toggle-chat-only-btn" class="btn-subtle" type="button" title="チャット画面だけを大きく映すモードに切り替えます">
-        💬 チャットのみ表示
-      </button>
-      <button id="persona-btn" class="btn-subtle" type="button">
-        ⚙ 人格設定
-      </button>
-      <span id="gemini-badge" class="badge badge-warn">Gemini: 確認中...</span>
-      <span id="line-badge" class="badge">LINE: 確認中...</span>
-      <span id="model-badge" class="badge">TTS: s2.1-pro-free</span>
     </div>
   </header>
 
-  <!-- モード切替タブ -->
-  <nav class="mode-tabs-wrap">
-    <div class="mode-tabs" role="tablist">
-      <button id="tab-chat" class="tab-btn is-active" role="tab" aria-selected="true" type="button">
-        💬 AI人格と会話（Gemini対話）
-      </button>
-      <button id="tab-tts" class="tab-btn" role="tab" aria-selected="false" type="button">
-        📝 テキスト読み上げ（直接入力）
-      </button>
-      <button id="tab-line" class="tab-btn" role="tab" aria-selected="false" type="button">
-        📱 LINE育成（会話ログ蓄積）
-      </button>
+  <!-- モード切替 & ペルソナ操作バー -->
+  <nav class="studio-toolbar-wrap">
+    <div class="studio-toolbar">
+      <div class="mode-tabs" role="tablist">
+        <button id="tab-chat" class="tab-btn is-active" role="tab" aria-selected="true" type="button">
+          💬 AI対話
+        </button>
+        <button id="tab-tts" class="tab-btn" role="tab" aria-selected="false" type="button">
+          📝 テキスト読み上げ
+        </button>
+        <button id="tab-interview" class="tab-btn" role="tab" aria-selected="false" type="button" title="AIの質問に答えるだけで本人そっくりの人格設定を自動作成">
+          🧬 人格インタビュー
+        </button>
+      </div>
+
+      <div class="toolbar-right">
+        <div class="persona-switch-group">
+          <span class="persona-switch-label" aria-hidden="true">👤</span>
+          <select id="persona-select" class="persona-select" title="操作・対話するAI人物を切り替え">
+            <option value="taku">市川 拓 (たく)</option>
+          </select>
+          <button id="delete-persona-btn" class="btn-delete-persona-mini is-hidden" type="button" title="選択中の作成した人物AIを削除">
+            🗑
+          </button>
+        </div>
+        <button id="persona-btn" class="btn-subtle" type="button" title="選択中AIの人格プロンプトを編集">
+          ⚙ 人格設定
+        </button>
+        <button id="toggle-chat-only-btn" class="btn-subtle" type="button" title="チャット画面だけを大きく映すモードに切り替えます">
+          💬 チャットのみ
+        </button>
+      </div>
     </div>
   </nav>
 
@@ -75,7 +86,7 @@
       <div class="controls-row">
         <label class="field">
           <div class="field-head-row">
-            <span class="field-label">声 (クローン)</span>
+            <span class="field-label">声（クローンモデル）</span>
             <button id="manage-voices-btn" class="btn-text-sm" type="button">⚙️ 声の管理・追加</button>
           </div>
           <div class="select-wrap">
@@ -86,59 +97,111 @@
         </label>
 
         <label class="field speed-field">
-          <span class="field-label">速さ <output id="speed-value" for="speed-range">1.0x</output></span>
+          <span class="field-label">話す速さ <output id="speed-value" for="speed-range">1.0x</output></span>
           <input id="speed-range" type="range" min="0.5" max="2" step="0.1" value="1">
         </label>
       </div>
 
       <!-- パネル1: チャット対話モード -->
       <div id="panel-chat" class="panel-content">
-        <div id="chat-messages" class="chat-messages" aria-live="polite">
-          <div class="chat-bubble chat-bubble-ai welcome-msg">
-            <p>こんにちは！話しかけてくれたら、設定された人格で考えて声で答えるよ。</p>
+        <!-- 未来創造展 展示進行・エンディング操作バー -->
+        <div class="exhibition-bar" aria-label="展示進行とアンケート操作">
+          <div class="exhibition-left">
+            <span id="visitor-turn-badge" class="turn-counter" title="展示会話の往復回数">🎭 0 / 3 往復</span>
+            <select id="ending-turns-select" class="exhibition-select" title="何回会話したら自動で最後の質問へ進むか設定">
+              <option value="2">2往復で質問</option>
+              <option value="3" selected>3往復で質問</option>
+              <option value="4">4往復で質問</option>
+              <option value="5">5往復で質問</option>
+              <option value="0">手動のみ</option>
+            </select>
+          </div>
+          <div class="exhibition-actions">
+            <button id="trigger-ending-btn" class="btn-exhibition btn-exhibition-accent" type="button" title="今のタイミングで「最後の質問」とアンケートを発動します">
+              🎬 最後の質問
+            </button>
+            <button id="open-survey-stats-btn" class="btn-exhibition" type="button" title="来場者アンケートのリアルタイム集計を表示します">
+              📊 統計 <span id="mini-survey-total" class="mini-count">0</span>
+            </button>
+            <button id="reset-visitor-btn" class="btn-exhibition" type="button" title="会話履歴とターン数をリセットして次の来場者を迎えます">
+              🔄 次の方へ
+            </button>
           </div>
         </div>
 
-        <div class="chat-options-bar" style="flex-wrap: wrap;">
-          <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap;">
-            <label class="toggle-label" title="ONにすると返答時に自動で音声を生成します">
-              <input id="enable-tts-toggle" type="checkbox" checked>
-              <span class="toggle-text">🔊 音声を自動生成</span>
-            </label>
-            <label class="toggle-label" title="ONにするとチャットが出た後にDittoで口パク映像を生成して流します">
-              <input id="enable-avatar-video-toggle" type="checkbox" checked>
-              <span class="toggle-text">🎬 アバター映像で発話（チャット表示後に映像再生）</span>
-            </label>
-            <label class="toggle-label" title="ONにするとマイクで話し終えたあと自動で送信します">
-              <input id="auto-send-voice-toggle" type="checkbox" checked>
-              <span class="toggle-text">🎙️ 音声で自動送信</span>
-            </label>
-            <label class="toggle-label" title="ONにすると返答生成の合間に本人の声・顔で短い相槌を即再生し、体感待ち時間をほぼゼロにします">
-              <input id="instant-filler-toggle" type="checkbox" checked>
-              <span class="toggle-text">⚡ 即時相槌</span>
-            </label>
+        <div id="chat-messages" class="chat-messages" aria-live="polite">
+          <div class="chat-bubble chat-bubble-ai welcome-msg">
+            <p>こんにちは！話しかけてくれたら、設定された人格で考えて本人の声と顔で答えるよ。</p>
+            <div class="prompt-hint-chips" aria-label="おすすめの質問例">
+              <button class="prompt-hint-chip" type="button" data-prompt="おすすめのラーメン教えて！">🍜 おすすめのラーメンは？</button>
+              <button class="prompt-hint-chip" type="button" data-prompt="普段の趣味は何？">🎮 趣味は何？</button>
+              <button class="prompt-hint-chip" type="button" data-prompt="英語で自己紹介してみて！">🌍 英語で話してみて</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="chat-options-dock">
+          <!-- 上段: よく使うハンズフリー & エンジン選択 -->
+          <div class="dock-row dock-row-primary">
             <button id="handsfree-btn" class="btn-subtle btn-handsfree" type="button" title="ボタンを押さずに話しかけるだけで会話＆割り込み対応（常時通話モード）">
               📞 ハンズフリー対話: OFF
             </button>
-            <label class="toggle-label" style="gap: 6px;" title="会話AIのエンジンを切り替え（ローカルLLMはOllama使用）">
-              <span class="toggle-text">🧠 AI:</span>
-              <select id="llm-provider-select" style="font-size: 0.78rem; padding: 3px 8px; border-radius: 6px;">
-                <option value="gemini">☁️ Gemini (クラウド)</option>
-                <option value="ollama">💻 ローカルLLM (Ollama)</option>
-              </select>
+
+            <div class="engine-selects">
+              <label class="engine-pill" title="会話AIのエンジンを切り替え（ローカルLLMはOllama使用）">
+                <span class="engine-pill-label">🧠 AI</span>
+                <select id="llm-provider-select">
+                  <option value="gemini">☁️ Gemini</option>
+                  <option value="ollama">💻 ローカル (Ollama)</option>
+                </select>
+              </label>
+              <select id="local-model-select" class="local-model-pill" style="display: none;" title="使用するローカルLLMモデル"></select>
+
+              <label class="engine-pill" title="音声クローン合成エンジンを切り替え">
+                <span class="engine-pill-label">🔊 声</span>
+                <select id="tts-provider-select">
+                  <option value="fish">🐟 Fish Audio</option>
+                  <option value="gemini-lite">✨ Gemini Lite</option>
+                  <option value="gemini-flash">💎 Gemini Flash</option>
+                  <option value="local">💻 ローカルTTS</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <!-- 下段: 機能トグルチップ -->
+          <div class="dock-row dock-row-toggles">
+            <label class="toggle-chip" title="ONにすると返答時に自動で音声を生成します">
+              <input id="enable-tts-toggle" type="checkbox" checked>
+              <span class="toggle-text">🔊 自動音声</span>
             </label>
-            <select id="local-model-select" style="display: none; font-size: 0.78rem; padding: 3px 8px; border-radius: 6px; max-width: 170px;" title="使用するローカルLLMモデル"></select>
-            <label class="toggle-label" style="gap: 6px;" title="音声クローン合成エンジンを切り替え">
-              <span class="toggle-text">🔊 声生成:</span>
-              <select id="tts-provider-select" style="font-size: 0.78rem; padding: 3px 8px; border-radius: 6px;">
-                <option value="fish">🐟 Fish Audio</option>
-                <option value="gemini-lite">✨ Gemini 3.8 Lite TTS</option>
-                <option value="gemini-flash">💎 Gemini 3.8 Flash TTS</option>
-                <option value="local">💻 ローカルTTS (オフライン)</option>
-              </select>
+            <label class="toggle-chip" title="ONにするとチャット返答からDittoで口パク映像を生成して再生します">
+              <input id="enable-avatar-video-toggle" type="checkbox" checked>
+              <span class="toggle-text">🎬 アバター映像</span>
+            </label>
+            <label class="toggle-chip" title="ONにするとマイクで話し終えたあと自動で送信します">
+              <input id="auto-send-voice-toggle" type="checkbox" checked>
+              <span class="toggle-text">🎙️ 音声自動送信</span>
+            </label>
+            <label class="toggle-chip" title="ONにすると返答生成の合間に本人の声・顔で短い相槌を即再生し、体感待ち時間を短縮します">
+              <input id="instant-filler-toggle" type="checkbox" checked>
+              <span class="toggle-text">⚡ 即時相槌</span>
+            </label>
+            <span class="mode-badge-hint">✨ 映像画面と自動連動</span>
+          </div>
+
+          <!-- 3段目: 展示会場ノイズ対策（マイク感度 & 長押し録音） -->
+          <div class="dock-row dock-row-noise">
+            <label class="noise-gate-control" title="展示会場が騒がしい場合は右（4〜5）に上げると周囲の雑音で誤反応しにくくなります">
+              <span class="noise-gate-title">🎚️ 騒音カット</span>
+              <input id="noise-gate-range" class="noise-gate-slider" type="range" min="1" max="5" step="1" value="3">
+              <span id="noise-gate-label" class="noise-gate-badge">3: 標準</span>
+            </label>
+            <label class="toggle-chip toggle-chip-xs" title="ONにすると🎤ボタンを押している間だけ録音し、離すと送信します（騒音会場に最適）">
+              <input id="ptt-mode-toggle" type="checkbox">
+              <span>👇 長押し録音(PTT)</span>
             </label>
           </div>
-          <span class="mode-badge-hint">✨ 別画面の「映像画面」ともリアルタイム連動！</span>
         </div>
 
         <div class="chat-input-bar">
@@ -171,123 +234,63 @@
         </div>
       </div>
 
-      <!-- パネル3: LINE育成（会話ログ蓄積 & AI学習） -->
-      <div id="panel-line" class="panel-content is-hidden">
-        <div class="line-status-box">
-          <div class="line-persona-indicator">
-            <span class="indicator-icon">👤</span>
-            <span class="indicator-text">Web操作対象: <strong id="line-current-persona-name">市川 拓 (たく)</strong></span>
-            <button id="set-line-active-persona-btn" class="btn-subtle btn-set-line-persona" type="button" title="現在選択中のペルソナをLINEボットの会話・学習対象に設定します">
-              📱 この人物をLINEの会話・学習対象にする
-            </button>
+      <!-- パネル3: AI人格コピー作成インタビュアー -->
+      <div id="panel-interview" class="panel-content is-hidden">
+        <div class="interview-topbar">
+          <div class="interview-top-left">
+            <span id="iv-target-badge" class="turn-counter">👤 対象: 市川 拓 (たく)</span>
+            <span id="iv-turn-badge" class="badge">回答 0 回</span>
           </div>
-          <div class="line-active-badge-row">
-            <span class="line-active-label">LINEボットの現在の対話・学習相手:</span>
-            <strong id="line-active-persona-badge" class="badge badge-success">市川 拓</strong>
-          </div>
-          <div class="line-stats-row">
-            <div class="line-stat-item">
-              <span class="line-stat-label">連携状態</span>
-              <span id="line-config-status" class="line-stat-val">確認中...</span>
-            </div>
-            <div class="line-stat-item">
-              <span class="line-stat-label">蓄積会話数</span>
-              <span id="line-total-count" class="line-stat-val">0 件</span>
-            </div>
-            <div class="line-stat-item">
-              <span class="line-stat-label">未学習会話</span>
-              <span id="line-unlearned-count" class="line-stat-val highlight">0 件</span>
-            </div>
-            <div class="line-stat-item">
-              <span class="line-stat-label">登録ユーザー</span>
-              <span id="line-users-count" class="line-stat-val">0 人</span>
-            </div>
-          </div>
-
-          <div class="line-actions-row">
-            <div class="proactive-control-group">
-              <select id="line-topic-select" class="topic-select" title="質問する話題テーマを選択">
-                <option value="">🎲 おまかせ（自動ローテーション）</option>
-                <option value="school_tech">🏫 学校・プログラミング・将来</option>
-                <option value="daily_habits">☕ 日常の習慣・こだわり</option>
-                <option value="food_gourmet">🍜 食生活・グルメ</option>
-                <option value="friends_relationships">👥 人間関係・友達</option>
-                <option value="entertainment_culture">🎬 エンタメ・音楽・動画・アニメ</option>
-                <option value="game_digital">🎮 ゲーム・デジタルライフ</option>
-                <option value="values_emotion">🔥 価値観・喜怒哀楽</option>
-                <option value="shopping_lifestyle">🛍 買い物・持ち物</option>
-                <option value="holiday_travel">🚗 休日のお出かけ・ドライブ・旅行</option>
-                <option value="body_health_sleep">🛌 睡眠・運動・リフレッシュ</option>
-                <option value="convenience_snack">🏪 コンビニ・お菓子・夜食</option>
-                <option value="stress_relief">🌿 気分転換・息抜き・やる気</option>
-                <option value="fashion_room">🏠 部屋・持ち物のこだわり</option>
-                <option value="memories_past">🎒 過去の思い出・学生時代</option>
-                <option value="hypothetical_future">✨ もしも・究極の選択</option>
-              </select>
-              <button id="line-proactive-btn" class="btn-primary btn-proactive" type="button" title="Geminiが質問を考えてLINEへ直接送信します">
-                <span class="btn-spinner" aria-hidden="true"></span>
-                <span class="btn-label">💡 質問する（話題を振る）</span>
-              </button>
-            </div>
-            <button id="line-learn-btn" class="btn-primary btn-learn" type="button" title="蓄積された会話からpersona.txtを自動更新します">
-              <span class="btn-spinner" aria-hidden="true"></span>
-              <span class="btn-label">✨ 会話からAI人格を学習・更新</span>
-            </button>
-            <button id="line-refresh-btn" class="btn-subtle" type="button" title="ログを更新">
-              🔄
-            </button>
+          <div class="interview-phase-switch" role="group" aria-label="インタビューフェーズ切替">
+            <button id="iv-phase-interview" class="iv-phase-btn is-active" type="button">1. 🎤 インタビュー</button>
+            <button id="iv-phase-roleplay" class="iv-phase-btn" type="button">2. 🎭 なりきりテスト</button>
+            <button id="iv-reset-btn" class="btn-exhibition" type="button" title="インタビュー履歴をリセット">🔄</button>
           </div>
         </div>
 
-        <div class="line-webhook-info">
-          <div class="info-title">💡 LINE Webhook 接続URL</div>
-          <p class="info-desc">
-            LINE Developers の「Messaging API設定 ➔ Webhook URL」に以下を指定して「Webhookの利用」をONにしてください：
-          </p>
-          <div class="webhook-url-box">
-            <code id="webhook-url-code">https://&lt;外部URL&gt;/api/line/webhook</code>
-            <button id="copy-webhook-btn" class="btn-copy" type="button">コピー</button>
-          </div>
-        </div>
+        <details class="iv-samples-drawer">
+          <summary>📋 普段のチャット・LINE発言を貼り付けて再現度UP（任意）</summary>
+          <textarea id="iv-chat-samples" class="iv-samples-textarea" rows="3" placeholder="本人の普段の発言を10〜20件そのまま貼り付けると、語尾や口癖の再現度がさらに上がります（例：まじかよ、それな、今日ラーメン行くわ 等）"></textarea>
+        </details>
 
-        <div class="line-webhook-info" style="margin-top: 10px;">
-          <div class="info-title">💬 LINEから直接ペルソナを切り替える方法</div>
-          <p class="info-desc">
-            LINEのトークで<strong>「一覧」</strong>と送ると登録されているAIの一覧が表示されます。<br>
-            <strong>「切り替え 2」</strong>や<strong>「切り替え 佐藤」</strong>のように送ると、その人物のAIに即座に切り替えて会話・学習できます！
-          </p>
-        </div>
-
-        <!-- チャット履歴の一括取り込み（DB不要・管理画面コピペ対応） -->
-        <div class="line-import-section">
-          <div class="info-title">📥 LINEチャット履歴の一括取り込み・学習（DB不要）</div>
-          <p class="info-desc">
-            LINE Official Account Manager（公式アカウント管理画面）のチャット欄をコピー＆ペーストするか、トーク履歴テキストファイルを読み込ませるだけで、Geminiが会話ログの復元と人格学習を一瞬で行います。
-          </p>
-          <div class="line-import-box">
-            <textarea id="line-import-text" class="line-import-textarea" rows="4" placeholder="ここにLINE公式アカウントのチャット画面を全選択してコピー＆ペーストしてください（例:&#10;市川拓 18:30 今日ラーメン食べた&#10;分身AI 18:31 いいね！どこのラーメン？&#10;...などそのまま貼り付けてOKです）"></textarea>
-            <div class="line-import-bar">
-              <label class="btn-subtle file-select-label">
-                📁 .txt ファイルを選択
-                <input type="file" id="line-import-file" accept=".txt,text/plain" style="display: none;">
-              </label>
-              <span id="line-import-filename" class="file-chosen-name"></span>
-              <button id="line-import-btn" class="btn-primary btn-import" type="button">
-                <span class="btn-spinner" aria-hidden="true"></span>
-                <span class="btn-label">📥 チャットを読み込んで学習</span>
-              </button>
+        <div id="iv-messages" class="chat-messages iv-messages" aria-live="polite">
+          <div class="chat-bubble chat-bubble-ai welcome-msg">
+            <p><strong>🧬 人格コピーAI インタビュアー</strong><br>
+            AIの質問に<strong>普段の話し方そのまま（タメ口・口癖そのまま）</strong>で15問ほど答えるだけで、本人そっくりの人格設定（persona.txt）を自動作成してそのまま保存できます。</p>
+            <div class="iv-start-wrap">
+              <button id="iv-start-btn" class="btn-hero-wizard" type="button">▶ インタビューを開始する</button>
             </div>
-            <div id="line-import-status" class="line-import-status"></div>
           </div>
         </div>
 
-        <div class="line-logs-section">
-          <div class="logs-header">
-            <h3>📱 蓄積されたLINE対話ログ</h3>
-            <span id="line-logs-badge" class="logs-count-badge">0件</span>
+        <div class="chat-input-bar iv-input-bar">
+          <button id="iv-mic-btn" class="btn-mic" type="button" title="声で回答を入力（普段の話し方そのままがおすすめ！）" aria-label="音声入力">🎤</button>
+          <textarea id="iv-input" rows="2" placeholder="普段の話し方そのまま回答を入力、または🎤で話す... (Enterで送信)"></textarea>
+          <button id="iv-send-btn" class="btn-primary" type="button">
+            <span class="btn-spinner" aria-hidden="true"></span>
+            <span class="btn-label">送信</span>
+          </button>
+        </div>
+
+        <div class="iv-compile-bar">
+          <span class="iv-compile-hint">※ 5〜15往復ほど話したら生成できます（なりきりテストで微調整も可能）</span>
+          <button id="iv-compile-btn" class="btn-hero-wizard" type="button">
+            ✨ 会話から人格設定を自動生成
+          </button>
+        </div>
+
+        <div id="iv-result-box" class="iv-result-box is-hidden">
+          <div class="iv-result-head">
+            <span class="iv-result-title">✅ 生成された人格設定プレビュー（編集可）</span>
+            <span id="iv-result-chars" class="badge">0 文字</span>
           </div>
-          <div id="line-logs-list" class="line-logs-list">
-            <div class="empty-state">まだLINEからの会話ログがありません。LINEで話しかけるとここにリアルタイムで蓄積されます。</div>
+          <textarea id="iv-result-textarea" class="iv-result-textarea" rows="8"></textarea>
+          <div class="iv-result-actions">
+            <span id="iv-save-status" class="persona-status"></span>
+            <div class="iv-result-btns">
+              <button id="iv-copy-btn" class="btn-subtle" type="button">📋 コピー</button>
+              <button id="iv-save-btn" class="btn-primary" type="button">💾 選択中のAIに保存して反映</button>
+            </div>
           </div>
         </div>
       </div>
@@ -295,32 +298,32 @@
 
     <!-- 右上: アバター映像 & 音声プレイヤー -->
     <section class="card player" aria-labelledby="player-title">
-      <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; flex-wrap: wrap;">
-        <h2 id="player-title" class="card-title" style="margin: 0;">アバター映像 &amp; 音声再生</h2>
-        <div style="display: flex; align-items: center; gap: 6px;">
-          <select id="avatar-source-select" style="padding: 4px 26px 4px 10px; font-size: 0.78rem; width: auto;" title="動かす顔画像を選択"></select>
-          <label class="btn-subtle" style="padding: 4px 10px; font-size: 0.75rem; cursor: pointer;" title="新しい顔画像をアップロード">
+      <div class="player-head">
+        <h2 id="player-title" class="card-title">アバター映像 &amp; 音声</h2>
+        <div class="player-tools">
+          <select id="avatar-source-select" class="avatar-select-compact" title="動かす顔画像を選択"></select>
+          <label class="btn-subtle btn-compact" title="新しい顔画像をアップロード">
             📷 顔変更
             <input type="file" id="avatar-upload-input" accept="image/*,video/mp4" style="display: none;">
           </label>
-          <button id="popout-avatar-btn" class="btn-subtle" type="button" style="padding: 4px 10px; font-size: 0.75rem; border-color: var(--accent-2); color: var(--accent-2);" title="映像だけを別ウィンドウで開く">
-            ↗ 別画面で開く
+          <button id="popout-avatar-btn" class="btn-subtle btn-compact btn-popout" type="button" title="映像だけを別ウィンドウで開く">
+            ↗ 別画面
           </button>
         </div>
       </div>
 
-      <div id="avatar-preview-box" style="position: relative; width: 100%; height: 240px; border-radius: var(--radius-md); background: #070913; border: 1px solid var(--border); overflow: hidden; margin-bottom: 12px; display: flex; align-items: center; justify-content: center;">
-        <img id="main-avatar-img" src="/avatars/AbeHiroshi.jpg" alt="Avatar" style="max-width: 100%; max-height: 100%; object-fit: contain;">
-        <video id="main-avatar-idle-video" loop muted autoplay playsinline style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: none; background: #070913;"></video>
-        <video id="main-avatar-video" playsinline style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; pointer-events: none; transition: opacity 0.22s ease; background: #070913; z-index: 2;"></video>
-        <div id="avatar-gen-badge" style="display: none; position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); background: rgba(15, 20, 40, 0.88); border: 1px solid var(--accent-2); padding: 6px 14px; border-radius: 999px; font-size: 0.78rem; color: #fff; white-space: nowrap; z-index: 3;">
+      <div id="avatar-preview-box" class="avatar-stage">
+        <img id="main-avatar-img" src="/avatars/AbeHiroshi.jpg" alt="Avatar">
+        <video id="main-avatar-idle-video" loop muted autoplay playsinline></video>
+        <video id="main-avatar-video" playsinline></video>
+        <div id="avatar-gen-badge" class="avatar-gen-badge" style="display: none;">
           ⏳ リップシンク映像を生成中...
         </div>
       </div>
 
-      <div class="visualizer-wrap" style="height: 80px;">
+      <div class="visualizer-wrap">
         <canvas id="visualizer" aria-hidden="true"></canvas>
-        <p id="now-playing" class="now-playing">メッセージを送信するか文章を読み上げてください</p>
+        <p id="now-playing" class="now-playing">メッセージを送信するか話しかけてください</p>
       </div>
 
       <div class="transport">
@@ -362,8 +365,14 @@
       </p>
       <textarea id="persona-textarea" rows="12" placeholder="人格プロンプトを読み込み中..."></textarea>
       <div class="dialog-actions">
-        <span id="persona-status" class="persona-status"></span>
-        <button id="save-persona-btn" class="btn-primary" type="button">保存する</button>
+        <div style="display: inline-flex; align-items: center; gap: 10px;">
+          <button id="dialog-delete-persona-btn" class="btn-danger-outline is-hidden" type="button">🗑 この人物を削除</button>
+          <span id="persona-status" class="persona-status"></span>
+        </div>
+        <div style="display: inline-flex; align-items: center; gap: 8px;">
+          <button id="open-interview-from-persona-btn" class="btn-subtle" type="button">🧬 AIインタビューで自動作成</button>
+          <button id="save-persona-btn" class="btn-primary" type="button">保存する</button>
+        </div>
       </div>
     </div>
   </dialog>
@@ -462,65 +471,6 @@
           </div>
         </form>
       </div>
-    </div>
-  </dialog>
-
-  <!-- 新規人物AI作成モーダル -->
-  <dialog id="new-persona-dialog" class="dialog">
-    <div class="dialog-content voice-dialog-content">
-      <div class="dialog-header">
-        <h3>✨ 新しい人物のAIを作成</h3>
-        <button id="close-new-persona-btn" class="btn-close" type="button" aria-label="閉じる">×</button>
-      </div>
-      <p class="dialog-desc">
-        新しい人物のプロフィールや性格を入力してください。LINEでのインタビューや会話を通じて、自動でこの人物の人格が育成されます。
-      </p>
-
-      <form id="form-new-persona">
-        <div class="form-grid">
-          <label class="form-field">
-            <span class="field-label">お名前 (フルネーム) *</span>
-            <input type="text" id="np-name" placeholder="例: 佐藤 健一" required>
-          </label>
-          <label class="form-field">
-            <span class="field-label">呼ばれ方・ニックネーム</span>
-            <input type="text" id="np-nickname" placeholder="例: けんちゃん">
-          </label>
-          <label class="form-field">
-            <span class="field-label">人物ID (半角英数) *</span>
-            <input type="text" id="np-id" placeholder="例: sato_ken" required pattern="[a-zA-Z0-9_\-]+">
-          </label>
-          <label class="form-field">
-            <span class="field-label">一人称</span>
-            <input type="text" id="np-first-person" placeholder="例: 俺、僕、私" value="俺">
-          </label>
-          <label class="form-field form-full">
-            <span class="field-label">基本属性・プロフィール</span>
-            <input type="text" id="np-attribute" placeholder="例: 20代社会人、都内IT企業でデザインを担当。">
-          </label>
-          <label class="form-field form-full">
-            <span class="field-label">性格・特徴</span>
-            <input type="text" id="np-personality" placeholder="例: 好奇心旺盛、ポジティブ、ちょっと負けず嫌い。">
-          </label>
-          <label class="form-field form-full">
-            <span class="field-label">好きなこと・趣味</span>
-            <input type="text" id="np-favorites" placeholder="例: カフェ巡り、映画鑑賞、カメラ、筋トレ">
-          </label>
-          <label class="form-field form-full">
-            <span class="field-label">割り当てる声モデル (クローン音声)</span>
-            <select id="np-voice-select">
-              <option value="">（後で設定）</option>
-            </select>
-          </label>
-        </div>
-
-        <div class="dialog-actions">
-          <span id="np-status" class="persona-status"></span>
-          <button id="submit-new-persona-btn" class="btn-primary" type="submit">
-            <span class="btn-label">✨ この人物の分身AIを作成する</span>
-          </button>
-        </div>
-      </form>
     </div>
   </dialog>
 
@@ -651,6 +601,79 @@
   <footer class="site-footer">
     自分の声、または本人の同意を得た声だけを使ってください。
   </footer>
+
+  <!-- エンディング質問 & 2択アンケート・リアルタイム統計オーバーレイ -->
+  <div id="ending-survey-overlay" class="survey-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="survey-question-title">
+    <div class="survey-card">
+      <div class="survey-head">
+        <span id="survey-eyebrow" class="survey-eyebrow">✨ AI拓からの最後の質問</span>
+        <button id="survey-close-btn" class="btn-close" type="button" aria-label="閉じる">×</button>
+      </div>
+
+      <h2 id="survey-question-title" class="survey-title">
+        分身で永遠を生きる？<br>今を生き切る？
+      </h2>
+      <p id="survey-question-sub" class="survey-subtitle">あなたはどちらを選びますか。</p>
+
+      <!-- 2択タップ投票エリア -->
+      <div id="survey-choice-grid" class="survey-choice-grid">
+        <button id="vote-eternal-btn" class="survey-choice-btn choice-eternal" type="button" data-choice="eternal">
+          <span class="choice-icon" aria-hidden="true">♾️</span>
+          <span class="choice-title">分身で永遠を生きる</span>
+          <span class="choice-desc">AI分身として記憶や想いを未来へ残す</span>
+        </button>
+        <button id="vote-now-btn" class="survey-choice-btn choice-now" type="button" data-choice="now">
+          <span class="choice-icon" aria-hidden="true">🔥</span>
+          <span class="choice-title">今を生き切る</span>
+          <span class="choice-desc">限りある一度きりの今を全力で生きる</span>
+        </button>
+      </div>
+
+      <!-- リアルタイム統計ビュー -->
+      <div id="survey-stats-view" class="survey-stats-view is-hidden">
+        <div id="survey-thanks-banner" class="survey-thanks-banner is-hidden">
+          ご回答ありがとうございました！
+        </div>
+
+        <div class="stats-bar-track" aria-label="投票割合グラフ">
+          <div id="stats-bar-eternal" class="stats-bar-fill bar-eternal" style="width: 50%;"></div>
+          <div id="stats-bar-now" class="stats-bar-fill bar-now" style="width: 50%;"></div>
+        </div>
+
+        <div class="stats-cards-grid">
+          <div id="stat-card-eternal" class="stat-result-card card-eternal">
+            <div class="stat-card-label">♾️ 分身で永遠を生きる</div>
+            <div id="stat-eternal-pct" class="stat-card-pct">0.0%</div>
+            <div id="stat-eternal-count" class="stat-card-votes">0 票</div>
+          </div>
+          <div id="stat-card-now" class="stat-result-card card-now">
+            <div class="stat-card-label">🔥 今を生き切る</div>
+            <div id="stat-now-pct" class="stat-card-pct">0.0%</div>
+            <div id="stat-now-count" class="stat-card-votes">0 票</div>
+          </div>
+        </div>
+
+        <div class="stats-total-row">
+          <span id="stat-total-badge" class="stats-total-pill">👥 累計回答数: 0 人</span>
+        </div>
+
+        <div class="survey-footer-actions">
+          <button id="survey-next-visitor-btn" class="btn-primary" type="button">
+            🔄 次の来場者へ（会話をリセット）
+          </button>
+          <button id="survey-back-to-vote-btn" class="btn-subtle is-hidden" type="button">
+            🗳️ 投票画面に戻る
+          </button>
+          <button id="prepare-exhibition-btn" class="btn-subtle" type="button" title="最後の質問・投票お礼の3動画を今のうちに事前キャッシュ生成します">
+            ⚡ 演出動画を事前生成
+          </button>
+          <button id="survey-reset-stats-btn" class="btn-text survey-danger-link" type="button">
+            🗑 統計を初期化
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <div id="toast" class="toast" role="alert" aria-live="assertive"></div>
 

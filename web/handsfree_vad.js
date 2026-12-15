@@ -70,6 +70,14 @@
     return new Blob([buffer], { type: "audio/wav" });
   }
 
+  const NOISE_GATE_PRESETS = {
+    1: { baseStart: 0.011, aiStart: 0.032, floorMul: 2.0,  aiMul: 3.4, stopBase: 0.008,  stopMul: 1.45, onsetHold: 75,  maxFloor: 0.032 },
+    2: { baseStart: 0.014, aiStart: 0.038, floorMul: 2.25, aiMul: 3.8, stopBase: 0.0095, stopMul: 1.55, onsetHold: 80,  maxFloor: 0.035 },
+    3: { baseStart: 0.017, aiStart: 0.044, floorMul: 2.5,  aiMul: 4.2, stopBase: 0.011,  stopMul: 1.65, onsetHold: 85,  maxFloor: 0.040 },
+    4: { baseStart: 0.028, aiStart: 0.064, floorMul: 3.1,  aiMul: 4.8, stopBase: 0.018,  stopMul: 1.9,  onsetHold: 115, maxFloor: 0.055 },
+    5: { baseStart: 0.045, aiStart: 0.088, floorMul: 3.8,  aiMul: 5.5, stopBase: 0.028,  stopMul: 2.2,  onsetHold: 140, maxFloor: 0.075 },
+  };
+
   class HandsFreeVAD {
     constructor(opts) {
       this.opts = Object.assign(
@@ -85,9 +93,11 @@
           maxSpeechMs: 15000,
           bargeInHoldMs: 220,
           preRollMs: 420,
+          noiseGateLevel: 3,
         },
         opts || {}
       );
+      this.noiseGateLevel = this._clampGate(this.opts.noiseGateLevel);
       this.active = false;
       this.stream = null;
       this.audioCtx = null;
@@ -104,6 +114,15 @@
       this.speechMs = 0;
       this.silenceMs = 0;
       this.lastBargeInAt = 0;
+    }
+
+    _clampGate(level) {
+      const n = Math.round(Number(level) || 3);
+      return Math.max(1, Math.min(5, n));
+    }
+
+    setNoiseGateLevel(level) {
+      this.noiseGateLevel = this._clampGate(level);
     }
 
     async start() {
@@ -169,10 +188,11 @@
 
     _processFrame(frame, rms, frameMs) {
       const aiSpeaking = Boolean(this.opts.isAiSpeaking());
+      const gate = NOISE_GATE_PRESETS[this.noiseGateLevel] || NOISE_GATE_PRESETS[3];
       const startThr = aiSpeaking
-        ? Math.max(0.044, this.noiseFloor * 4.2)
-        : Math.max(0.017, this.noiseFloor * 2.5);
-      const stopThr = Math.max(0.011, this.noiseFloor * 1.65);
+        ? Math.max(gate.aiStart, this.noiseFloor * gate.aiMul)
+        : Math.max(gate.baseStart, this.noiseFloor * gate.floorMul);
+      const stopThr = Math.max(gate.stopBase, this.noiseFloor * gate.stopMul);
 
       this.opts.onLevel(rms, this.isSpeaking);
 
@@ -184,7 +204,7 @@
 
         if (rms >= startThr) {
           this.onsetMs += frameMs;
-          const reqHold = aiSpeaking ? this.opts.bargeInHoldMs : 85;
+          const reqHold = aiSpeaking ? this.opts.bargeInHoldMs : gate.onsetHold;
           if (this.onsetMs >= reqHold) {
             // Trigger barge-in if AI is currently talking
             const now = Date.now();
@@ -208,7 +228,7 @@
           this.onsetMs = Math.max(0, this.onsetMs - frameMs * 0.5);
           // Adapt noise floor smoothly during quiet ambient audio
           if (!aiSpeaking && rms < startThr * 0.9) {
-            this.noiseFloor = Math.max(0.004, Math.min(0.038, this.noiseFloor * 0.96 + rms * 0.04));
+            this.noiseFloor = Math.max(0.004, Math.min(gate.maxFloor, this.noiseFloor * 0.96 + rms * 0.04));
           }
         }
         return;

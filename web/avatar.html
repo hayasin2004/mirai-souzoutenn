@@ -283,6 +283,232 @@
       box-shadow: 0 0 22px rgba(239, 68, 68, 0.75);
       animation: micPulse 0.9s ease-in-out infinite;
     }
+
+    /* ===== エンディング2択アンケート & リアルタイム統計オーバーレイ ===== */
+    .av-survey-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 28px 24px 36px;
+      background: linear-gradient(180deg, rgba(4, 7, 18, 0.18) 0%, rgba(4, 7, 18, 0.78) 55%, rgba(4, 7, 18, 0.92) 100%);
+      backdrop-filter: blur(6px);
+      transition: opacity 0.3s ease;
+    }
+    .av-survey-overlay.is-hidden {
+      display: none !important;
+    }
+    .av-survey-card {
+      width: min(860px, 100%);
+      border-radius: 26px;
+      padding: 26px 32px;
+      background:
+        radial-gradient(640px 260px at 12% 0%, rgba(139, 92, 246, 0.28), transparent 60%),
+        radial-gradient(520px 240px at 88% 100%, rgba(34, 211, 238, 0.2), transparent 60%),
+        rgba(11, 16, 34, 0.92);
+      border: 1px solid rgba(167, 139, 250, 0.5);
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      text-align: center;
+    }
+    .av-survey-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .av-survey-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 14px;
+      border-radius: 999px;
+      background: rgba(139, 92, 246, 0.24);
+      border: 1px solid rgba(167, 139, 250, 0.5);
+      color: #e9d5ff;
+      font-size: 0.86rem;
+      font-weight: 700;
+    }
+    .av-survey-close {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #cbd5e1;
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      font-size: 1.2rem;
+      cursor: pointer;
+    }
+    .av-survey-close:hover { background: rgba(255, 255, 255, 0.18); color: #fff; }
+    .av-survey-title {
+      margin: 6px 0 4px;
+      font-size: clamp(1.55rem, 3.4vw, 2.35rem);
+      font-weight: 800;
+      line-height: 1.3;
+      background: linear-gradient(120deg, #ffffff 30%, #a5f3fc 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .av-survey-sub {
+      margin: 0 0 22px;
+      font-size: 1.05rem;
+      color: #cbd5e1;
+    }
+    .av-choice-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+    .av-choice-grid.is-hidden,
+    .av-stats-view.is-hidden,
+    .av-thanks.is-hidden {
+      display: none !important;
+    }
+    .av-choice-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 28px 22px;
+      border-radius: 22px;
+      border: 2px solid rgba(255, 255, 255, 0.18);
+      color: #fff;
+      font: inherit;
+      cursor: pointer;
+      transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+    .av-choice-btn:hover { transform: translateY(-4px) scale(1.02); }
+    .av-choice-btn:active { transform: scale(0.98); }
+    .av-choice-btn.eternal {
+      background: linear-gradient(155deg, rgba(124, 58, 237, 0.42), rgba(6, 182, 212, 0.28));
+      border-color: rgba(139, 92, 246, 0.75);
+      box-shadow: 0 14px 36px -10px rgba(139, 92, 246, 0.75);
+    }
+    .av-choice-btn.eternal:hover { border-color: #22d3ee; }
+    .av-choice-btn.now {
+      background: linear-gradient(155deg, rgba(245, 158, 11, 0.38), rgba(244, 63, 94, 0.34));
+      border-color: rgba(251, 146, 60, 0.75);
+      box-shadow: 0 14px 36px -10px rgba(244, 63, 94, 0.72);
+    }
+    .av-choice-btn.now:hover { border-color: #fbbf24; }
+    .av-choice-icon { font-size: 2.6rem; line-height: 1; }
+    .av-choice-title { font-size: 1.35rem; font-weight: 800; }
+    .av-choice-desc { font-size: 0.9rem; color: rgba(248, 250, 252, 0.85); }
+
+    .av-thanks {
+      margin-bottom: 16px;
+      padding: 10px 18px;
+      border-radius: 12px;
+      background: rgba(52, 211, 153, 0.16);
+      border: 1px solid rgba(52, 211, 153, 0.5);
+      color: #a7f3d0;
+      font-size: 1rem;
+      font-weight: 700;
+    }
+    .av-bar-track {
+      display: flex;
+      width: 100%;
+      height: 26px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      margin-bottom: 18px;
+    }
+    .av-bar-fill { height: 100%; transition: width 0.7s cubic-bezier(0.22, 1, 0.36, 1); }
+    .av-bar-fill.eternal { background: linear-gradient(90deg, #8b5cf6, #22d3ee); }
+    .av-bar-fill.now { background: linear-gradient(90deg, #f59e0b, #f43f5e); }
+    .av-stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .av-stat-box {
+      padding: 18px 16px;
+      border-radius: 18px;
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .av-stat-box.is-picked.eternal { border-color: #22d3ee; box-shadow: 0 0 24px rgba(34, 211, 238, 0.35); }
+    .av-stat-box.is-picked.now { border-color: #fb923c; box-shadow: 0 0 24px rgba(251, 146, 60, 0.35); }
+    .av-stat-label { font-size: 1rem; font-weight: 700; color: #f8fafc; margin-bottom: 6px; }
+    .av-stat-pct { font-size: 2.6rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+    .av-stat-box.eternal .av-stat-pct { color: #67e8f9; }
+    .av-stat-box.now .av-stat-pct { color: #fdba74; }
+    .av-stat-votes { margin-top: 4px; font-size: 0.92rem; color: #cbd5e1; font-variant-numeric: tabular-nums; }
+    .av-stats-foot {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .av-total-pill {
+      padding: 6px 16px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: #e2e8f0;
+    }
+    .av-btn-next {
+      font: inherit;
+      font-size: 0.95rem;
+      font-weight: 700;
+      padding: 10px 22px;
+      border-radius: 999px;
+      border: none;
+      color: #fff;
+      background: linear-gradient(135deg, #8b5cf6, #06b6d4);
+      cursor: pointer;
+      box-shadow: 0 8px 24px -6px rgba(139, 92, 246, 0.75);
+    }
+    .av-btn-next:hover { filter: brightness(1.1); }
+
+    /* 待機中の「話しかけヒント」バー */
+    .av-hint-bar {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 18;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+      max-width: min(760px, calc(100vw - 180px));
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(10, 15, 30, 0.72);
+      border: 1px solid rgba(148, 163, 255, 0.25);
+      backdrop-filter: blur(12px);
+      transition: opacity 0.28s ease;
+    }
+    .av-hint-bar.is-hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .av-hint-lead {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: #a5f3fc;
+      white-space: nowrap;
+    }
+    .av-hint-pill {
+      font-size: 0.78rem;
+      color: #e2e8f0;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      white-space: nowrap;
+    }
   </style>
 </head>
 <body>
@@ -298,6 +524,8 @@
         📷 画像追加
         <input type="file" id="avatar-upload-input" accept="image/*,video/mp4" style="display: none;">
       </label>
+      <button id="av-ending-btn" class="btn" type="button" title="最後の質問＆アンケートを開始">🎬 最後の質問</button>
+      <button id="av-stats-btn" class="btn" type="button" title="リアルタイム統計を表示">📊 統計</button>
       <button id="toggle-sub-btn" class="btn" type="button">💬 字幕: OFF</button>
       <button id="replay-btn" class="btn" type="button" style="display: none;">▶ もう一度再生</button>
       <button id="fullscreen-btn" class="btn" type="button">⛶ 全画面表示</button>
@@ -320,6 +548,63 @@
   <div id="subtitle-box" class="subtitle-box is-hidden">
     <div id="subtitle-speaker" class="subtitle-speaker">AI</div>
     <div id="subtitle-text" class="subtitle-text"></div>
+  </div>
+
+  <!-- 待機中の質問ヒント表示 -->
+  <div id="av-hint-bar" class="av-hint-bar" aria-label="話しかけの例">
+    <span class="av-hint-lead">💬 話しかけてみよう</span>
+    <span class="av-hint-pill">「おすすめのラーメンは？」</span>
+    <span class="av-hint-pill">「趣味は何？」</span>
+    <span class="av-hint-pill">「英語で話してみて」</span>
+  </div>
+
+  <!-- エンディング 2択アンケート & リアルタイム統計オーバーレイ -->
+  <div id="av-survey-overlay" class="av-survey-overlay is-hidden" role="dialog" aria-modal="true">
+    <div class="av-survey-card">
+      <div class="av-survey-head">
+        <span id="av-survey-eyebrow" class="av-survey-eyebrow">✨ AI拓からの最後の質問</span>
+        <button id="av-survey-close" class="av-survey-close" type="button" aria-label="閉じる">×</button>
+      </div>
+      <h2 class="av-survey-title">分身で永遠を生きる？ 今を生き切る？</h2>
+      <p class="av-survey-sub">あなたはどちらを選びますか。</p>
+
+      <div id="av-choice-grid" class="av-choice-grid">
+        <button id="av-vote-eternal" class="av-choice-btn eternal" type="button">
+          <span class="av-choice-icon">♾️</span>
+          <span class="av-choice-title">分身で永遠を生きる</span>
+          <span class="av-choice-desc">AI分身として記憶や想いを未来へ残す</span>
+        </button>
+        <button id="av-vote-now" class="av-choice-btn now" type="button">
+          <span class="av-choice-icon">🔥</span>
+          <span class="av-choice-title">今を生き切る</span>
+          <span class="av-choice-desc">限りある一度きりの今を全力で生きる</span>
+        </button>
+      </div>
+
+      <div id="av-stats-view" class="av-stats-view is-hidden">
+        <div id="av-thanks" class="av-thanks is-hidden">✨ ご回答ありがとうございました！</div>
+        <div class="av-bar-track">
+          <div id="av-bar-eternal" class="av-bar-fill eternal" style="width: 50%;"></div>
+          <div id="av-bar-now" class="av-bar-fill now" style="width: 50%;"></div>
+        </div>
+        <div class="av-stats-grid">
+          <div id="av-stat-box-eternal" class="av-stat-box eternal">
+            <div class="av-stat-label">♾️ 分身で永遠を生きる</div>
+            <div id="av-stat-eternal-pct" class="av-stat-pct">0.0%</div>
+            <div id="av-stat-eternal-votes" class="av-stat-votes">0 票</div>
+          </div>
+          <div id="av-stat-box-now" class="av-stat-box now">
+            <div class="av-stat-label">🔥 今を生き切る</div>
+            <div id="av-stat-now-pct" class="av-stat-pct">0.0%</div>
+            <div id="av-stat-now-votes" class="av-stat-votes">0 票</div>
+          </div>
+        </div>
+        <div class="av-stats-foot">
+          <span id="av-total-pill" class="av-total-pill">👥 累計回答数: 0 人</span>
+          <button id="av-next-visitor-btn" class="av-btn-next" type="button">🔄 次の来場者へ</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <button id="avatar-hf-btn" class="avatar-hf-btn" type="button" title="ハンズフリー常時対話 ON/OFF（Hキー）" aria-label="ハンズフリー対話">📞</button>
@@ -449,9 +734,19 @@
     // BroadcastChannel でチャット画面からの即時イベントも受信
     const bc = ("BroadcastChannel" in window) ? new BroadcastChannel("mirai_avatar_channel") : null;
     if (bc) {
+      const announceAvatarAlive = () => {
+        try { bc.postMessage({ type: "avatar_alive" }); } catch (_) {}
+      };
+      announceAvatarAlive();
+      setInterval(announceAvatarAlive, 2000);
+      window.addEventListener("pagehide", () => {
+        try { bc.postMessage({ type: "avatar_closed" }); } catch (_) {}
+      });
       bc.onmessage = (ev) => {
         const msg = ev.data || {};
-        if (msg.type === "state_update" && msg.state) {
+        if (msg.type === "avatar_ping") {
+          announceAvatarAlive();
+        } else if (msg.type === "state_update" && msg.state) {
           applyAvatarState(msg.state);
         } else if (msg.type === "play_filler" && msg.url) {
           playAvatarVideo(msg.url);
@@ -459,6 +754,27 @@
           bargeInAvatarStop();
         } else if (msg.type === "listening_state") {
           setAvatarListeningMode(Boolean(msg.listening));
+        } else if (msg.type === "ending_start") {
+          handleAvatarEndingStart(msg);
+        } else if (msg.type === "ending_show_poll") {
+          if (msg.stats) renderAvSurveyStats(msg.stats, null, false);
+          openAvSurveyOverlay("vote", msg.persona_name || "AI拓");
+        } else if (msg.type === "survey_updated" && msg.stats) {
+          renderAvSurveyStats(msg.stats, msg.pickedChoice || null, Boolean(msg.pickedChoice));
+          if (msg.openOverlay) {
+            openAvSurveyOverlay("stats", "AI拓");
+          }
+        } else if (msg.type === "visitor_reset") {
+          resetAvatarVisitorSession(false);
+        } else if (msg.type === "exhibit_clip") {
+          handleAvatarExhibitClip(msg);
+        } else if (msg.type === "noise_gate_update") {
+          avNoiseGateLevel = Math.max(1, Math.min(5, Math.round(Number(msg.level) || 3)));
+          if (avVad && typeof avVad.setNoiseGateLevel === "function") {
+            avVad.setNoiseGateLevel(avNoiseGateLevel);
+          }
+        } else if (msg.type === "ptt_mode_update") {
+          avPttMode = Boolean(msg.enabled);
         }
       };
     }
@@ -1050,7 +1366,10 @@
       }
       if (typeof window.HandsFreeVAD !== "function") return;
 
+      const savedNoiseGate = Number(localStorage.getItem("mirai-voice:noise-gate") || "3");
+      avNoiseGateLevel = Number.isFinite(savedNoiseGate) ? Math.max(1, Math.min(5, Math.round(savedNoiseGate))) : 3;
       avVad = new window.HandsFreeVAD({
+        noiseGateLevel: avNoiseGateLevel,
         isAiSpeaking: () => isPlayingAvatarQueue || avIsBusy,
         onBargeIn: () => {
           bargeInAvatarStop();
@@ -1100,13 +1419,303 @@
       });
     }
 
+    /* ===== 映像専用画面でのエンディング質問 & 2択アンケート・統計同期 ===== */
+    const avEndingBtn = document.getElementById("av-ending-btn");
+    const avStatsBtn = document.getElementById("av-stats-btn");
+    const avSurveyOverlay = document.getElementById("av-survey-overlay");
+    const avSurveyEyebrow = document.getElementById("av-survey-eyebrow");
+    const avSurveyClose = document.getElementById("av-survey-close");
+    const avChoiceGrid = document.getElementById("av-choice-grid");
+    const avVoteEternalBtn = document.getElementById("av-vote-eternal");
+    const avVoteNowBtn = document.getElementById("av-vote-now");
+    const avStatsView = document.getElementById("av-stats-view");
+    const avThanks = document.getElementById("av-thanks");
+    const avBarEternal = document.getElementById("av-bar-eternal");
+    const avBarNow = document.getElementById("av-bar-now");
+    const avStatBoxEternal = document.getElementById("av-stat-box-eternal");
+    const avStatBoxNow = document.getElementById("av-stat-box-now");
+    const avStatEternalPct = document.getElementById("av-stat-eternal-pct");
+    const avStatEternalVotes = document.getElementById("av-stat-eternal-votes");
+    const avStatNowPct = document.getElementById("av-stat-now-pct");
+    const avStatNowVotes = document.getElementById("av-stat-now-votes");
+    const avTotalPill = document.getElementById("av-total-pill");
+    const avNextVisitorBtn = document.getElementById("av-next-visitor-btn");
+
+    let avLatestStats = { eternal: 0, now: 0, total: 0, eternal_pct: 0, now_pct: 0 };
+
+    async function fetchAvSurveyStats() {
+      try {
+        const res = await fetch("/api/survey/stats");
+        if (!res.ok) return avLatestStats;
+        avLatestStats = await res.json();
+        return avLatestStats;
+      } catch (_) {
+        return avLatestStats;
+      }
+    }
+
+    function renderAvSurveyStats(stats, pickedChoice = null, showThanks = false) {
+      if (!stats) return;
+      avLatestStats = stats;
+      const total = Number(stats.total || 0);
+      const eternal = Number(stats.eternal || 0);
+      const nowCnt = Number(stats.now || 0);
+      const eternalPct = total > 0 ? Number(stats.eternal_pct || 0) : 0;
+      const nowPct = total > 0 ? Number(stats.now_pct || 0) : 0;
+
+      if (avBarEternal) avBarEternal.style.width = total > 0 ? `${eternalPct}%` : "50%";
+      if (avBarNow) avBarNow.style.width = total > 0 ? `${nowPct}%` : "50%";
+      if (avStatEternalPct) avStatEternalPct.textContent = `${eternalPct.toFixed(1)}%`;
+      if (avStatEternalVotes) avStatEternalVotes.textContent = `${eternal} 票`;
+      if (avStatNowPct) avStatNowPct.textContent = `${nowPct.toFixed(1)}%`;
+      if (avStatNowVotes) avStatNowVotes.textContent = `${nowCnt} 票`;
+      if (avTotalPill) avTotalPill.textContent = `👥 累計回答数: ${total} 人`;
+
+      if (avStatBoxEternal) avStatBoxEternal.classList.toggle("is-picked", pickedChoice === "eternal");
+      if (avStatBoxNow) avStatBoxNow.classList.toggle("is-picked", pickedChoice === "now");
+      if (avThanks) {
+        if (showThanks && pickedChoice) {
+          const lbl = pickedChoice === "eternal" ? "分身で永遠を生きる" : "今を生き切る";
+          avThanks.textContent = `✨ ご回答ありがとうございました！（あなたの選択：「${lbl}」）`;
+          avThanks.classList.remove("is-hidden");
+        } else {
+          avThanks.classList.add("is-hidden");
+        }
+      }
+    }
+
+    function openAvSurveyOverlay(mode = "vote", personaName = "AI拓") {
+      if (!avSurveyOverlay) return;
+      if (avSurveyEyebrow) {
+        avSurveyEyebrow.textContent =
+          mode === "stats" ? "📊 来場者アンケート リアルタイム統計" : `✨ ${personaName}からの最後の質問`;
+      }
+      if (avChoiceGrid) avChoiceGrid.classList.toggle("is-hidden", mode !== "vote");
+      if (avStatsView) avStatsView.classList.toggle("is-hidden", mode !== "stats");
+      avSurveyOverlay.classList.remove("is-hidden");
+    }
+
+    function closeAvSurveyOverlay() {
+      if (avSurveyOverlay) avSurveyOverlay.classList.add("is-hidden");
+    }
+
+    const avHintBar = document.getElementById("av-hint-bar");
+    let avNoiseGateLevel = (() => {
+      const n = Number(localStorage.getItem("mirai-voice:noise-gate") || "3");
+      return Number.isFinite(n) ? Math.max(1, Math.min(5, Math.round(n))) : 3;
+    })();
+    let avPttMode = localStorage.getItem("mirai-voice:ptt-mode") === "1";
+    let avPttHolding = false;
+
+    function updateAvHintVisibility() {
+      if (!avHintBar) return;
+      const pollOpen = avSurveyOverlay && !avSurveyOverlay.classList.contains("is-hidden");
+      const hide = Boolean(pollOpen || isPlayingAvatarQueue || avIsBusy);
+      avHintBar.classList.toggle("is-hidden", hide);
+    }
+    setInterval(updateAvHintVisibility, 350);
+
+    function handleAvatarExhibitClip(msg) {
+      const pName = msg.persona_name || "AI拓";
+      if (msg.text && subtitleSpeaker && subtitleText && subtitleBox) {
+        subtitleSpeaker.textContent = pName;
+        subtitleText.textContent = msg.text;
+        subtitleBox.classList.remove("is-hidden");
+      }
+      if (msg.video_url) {
+        playAvatarVideo(msg.video_url);
+      }
+    }
+
+    async function playAvOutroClip(choice) {
+      const kind = choice === "eternal" ? "outro_eternal" : "outro_now";
+      const voice = localStorage.getItem("mirai-voice:last-voice") || "";
+      const ttsProvider = localStorage.getItem("mirai-voice:tts-provider") || "fish";
+      try {
+        const res = await fetch("/api/exhibition/clip", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            kind,
+            voice,
+            source: currentSourceFilename || "",
+            tts_provider: ttsProvider,
+            avatar_mode: true,
+            persona_name: "AI拓",
+          }),
+        });
+        const data = await res.json();
+        if (res.ok && data.video_url) {
+          handleAvatarExhibitClip(data);
+          if (bc) {
+            bc.postMessage({
+              type: "exhibit_clip",
+              kind,
+              text: data.text,
+              video_url: data.video_url,
+              persona_name: "AI拓",
+            });
+          }
+        }
+      } catch (e) {
+        console.warn("お礼動画再生失敗:", e);
+      }
+    }
+
+    let avEndingStartedFlag = false;
+    function handleAvatarEndingStart(msg) {
+      avEndingStartedFlag = true;
+      closeAvSurveyOverlay();
+      if (msg.stats) avLatestStats = msg.stats;
+      const pName = msg.persona_name || "AI拓";
+      const txt = msg.text || "分身で永遠を生きる？今を生き切る？あなたはどちらを選びますか。";
+      if (subtitleSpeaker) subtitleSpeaker.textContent = pName;
+      if (subtitleText) subtitleText.textContent = txt;
+      if (subtitleBox) subtitleBox.classList.remove("is-hidden");
+      if (statusLabel) statusLabel.textContent = "✨ 最後の質問を再生中...";
+      if (msg.video_url) {
+        playAvatarVideo(msg.video_url);
+      }
+    }
+
+    async function startAvatarEndingStandalone() {
+      try {
+        const voice = localStorage.getItem("mirai-voice:last-voice") || "";
+        const ttsProvider = localStorage.getItem("mirai-voice:tts-provider") || "fish";
+        const res = await fetch("/api/ending/clip", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            voice,
+            source: currentSourceFilename || "",
+            tts_provider: ttsProvider,
+            avatar_mode: true,
+            persona_name: "AI拓",
+          }),
+        });
+        const data = await res.json();
+        const st = await fetchAvSurveyStats();
+        if (res.ok && data.video_url) {
+          handleAvatarEndingStart({ text: data.text, video_url: data.video_url, persona_name: "AI拓", stats: st });
+          const onEnded = () => {
+            videoEl.removeEventListener("ended", onEnded);
+            renderAvSurveyStats(avLatestStats, null, false);
+            openAvSurveyOverlay("vote", "AI拓");
+          };
+          videoEl.addEventListener("ended", onEnded);
+        } else {
+          renderAvSurveyStats(st, null, false);
+          openAvSurveyOverlay("vote", "AI拓");
+        }
+      } catch (_) {
+        const st = await fetchAvSurveyStats();
+        renderAvSurveyStats(st, null, false);
+        openAvSurveyOverlay("vote", "AI拓");
+      }
+    }
+
+    async function submitAvSurveyVote(choice) {
+      if (avVoteEternalBtn) avVoteEternalBtn.disabled = true;
+      if (avVoteNowBtn) avVoteNowBtn.disabled = true;
+      try {
+        const personaId = localStorage.getItem("mirai-voice:current-persona") || "taku";
+        const res = await fetch("/api/survey/vote", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ choice, persona_id: personaId }),
+        });
+        const data = await res.json();
+        if (!res.ok) return;
+        renderAvSurveyStats(data.stats, choice, true);
+        openAvSurveyOverlay("stats");
+        if (bc) {
+          bc.postMessage({
+            type: "survey_updated",
+            stats: data.stats,
+            pickedChoice: choice,
+            openOverlay: true,
+          });
+        }
+        playAvOutroClip(choice);
+      } catch (e) {
+        console.warn("投票失敗:", e);
+      } finally {
+        if (avVoteEternalBtn) avVoteEternalBtn.disabled = false;
+        if (avVoteNowBtn) avVoteNowBtn.disabled = false;
+      }
+    }
+
+    function resetAvatarVisitorSession(broadcast = true) {
+      bargeInAvatarStop();
+      closeAvSurveyOverlay();
+      if (typeof avChatHistory !== "undefined" && Array.isArray(avChatHistory)) {
+        avChatHistory.length = 0;
+      }
+      if (subtitleBox && !showSubtitle) subtitleBox.classList.add("is-hidden");
+      if (statusLabel) statusLabel.textContent = "待機中";
+      updateAvHintVisibility();
+      if (broadcast && bc) {
+        bc.postMessage({ type: "visitor_reset" });
+      }
+    }
+
+    if (avEndingBtn) {
+      avEndingBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        avEndingStartedFlag = false;
+        if (bc) {
+          bc.postMessage({ type: "ending_trigger_req" });
+        }
+        // メイン画面が開いていない単独起動時は250ms後に自前でエンディング再生＆投票表示
+        setTimeout(() => {
+          if (!avEndingStartedFlag) {
+            startAvatarEndingStandalone();
+          }
+        }, 250);
+      });
+    }
+    if (avStatsBtn) {
+      avStatsBtn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        const st = await fetchAvSurveyStats();
+        renderAvSurveyStats(st, null, false);
+        openAvSurveyOverlay("stats");
+      });
+    }
+    if (avSurveyClose) {
+      avSurveyClose.addEventListener("click", () => closeAvSurveyOverlay());
+    }
+    if (avVoteEternalBtn) {
+      avVoteEternalBtn.addEventListener("click", () => submitAvSurveyVote("eternal"));
+    }
+    if (avVoteNowBtn) {
+      avVoteNowBtn.addEventListener("click", () => submitAvSurveyVote("now"));
+    }
+    if (avNextVisitorBtn) {
+      avNextVisitorBtn.addEventListener("click", () => resetAvatarVisitorSession(true));
+    }
+
     document.addEventListener("keydown", (e) => {
       if (e.code === "Space" && !e.repeat) {
         e.preventDefault();
-        toggleAvatarMic();
+        if (avPttMode) {
+          if (!avPttHolding && !avIsRecording) {
+            avPttHolding = true;
+            toggleAvatarMic();
+          }
+        } else {
+          toggleAvatarMic();
+        }
       } else if (e.code === "KeyH" && !e.repeat) {
         e.preventDefault();
         toggleAvatarHandsFree();
+      }
+    });
+    document.addEventListener("keyup", (e) => {
+      if (e.code === "Space" && avPttMode && avPttHolding) {
+        e.preventDefault();
+        avPttHolding = false;
+        if (avIsRecording) toggleAvatarMic();
       }
     });
   </script>

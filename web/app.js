@@ -6,8 +6,10 @@ const els = {
   // ナビ & バッジ
   tabChat: $("tab-chat"),
   tabTts: $("tab-tts"),
+  tabInterview: $("tab-interview"),
   panelChat: $("panel-chat"),
   panelTts: $("panel-tts"),
+  panelInterview: $("panel-interview"),
   modelBadge: $("model-badge"),
   geminiBadge: $("gemini-badge"),
   personaBtn: $("persona-btn"),
@@ -64,55 +66,68 @@ const els = {
   // 人格モーダル & ペルソナ切替
   personaBtn: $("persona-btn"),
   personaSelect: $("persona-select"),
-  addPersonaBtn: $("add-persona-btn"),
-  lineCurrentPersonaName: $("line-current-persona-name"),
+  deletePersonaBtn: $("delete-persona-btn"),
   dialog: $("persona-dialog"),
   closeDialogBtn: $("close-dialog-btn"),
   personaTextarea: $("persona-textarea"),
   savePersonaBtn: $("save-persona-btn"),
+  dialogDeletePersonaBtn: $("dialog-delete-persona-btn"),
+  openInterviewFromPersonaBtn: $("open-interview-from-persona-btn"),
   personaStatus: $("persona-status"),
 
-  // 新規人物AI作成モーダル
-  newPersonaDialog: $("new-persona-dialog"),
-  closeNewPersonaBtn: $("close-new-persona-btn"),
-  formNewPersona: $("form-new-persona"),
-  npName: $("np-name"),
-  npNickname: $("np-nickname"),
-  npId: $("np-id"),
-  npFirstPerson: $("np-first-person"),
-  npAttribute: $("np-attribute"),
-  npPersonality: $("np-personality"),
-  npFavorites: $("np-favorites"),
-  npVoiceSelect: $("np-voice-select"),
-  npStatus: $("np-status"),
-  submitNewPersonaBtn: $("submit-new-persona-btn"),
+  // 人格コピー作成インタビュアー
+  ivTargetBadge: $("iv-target-badge"),
+  ivTurnBadge: $("iv-turn-badge"),
+  ivPhaseInterviewBtn: $("iv-phase-interview"),
+  ivPhaseRoleplayBtn: $("iv-phase-roleplay"),
+  ivResetBtn: $("iv-reset-btn"),
+  ivChatSamples: $("iv-chat-samples"),
+  ivMessages: $("iv-messages"),
+  ivStartBtn: $("iv-start-btn"),
+  ivMicBtn: $("iv-mic-btn"),
+  ivInput: $("iv-input"),
+  ivSendBtn: $("iv-send-btn"),
+  ivCompileBtn: $("iv-compile-btn"),
+  ivResultBox: $("iv-result-box"),
+  ivResultChars: $("iv-result-chars"),
+  ivResultTextarea: $("iv-result-textarea"),
+  ivSaveStatus: $("iv-save-status"),
+  ivCopyBtn: $("iv-copy-btn"),
+  ivSaveBtn: $("iv-save-btn"),
 
-  // LINE育成
-  tabLine: $("tab-line"),
-  panelLine: $("panel-line"),
-  lineBadge: $("line-badge"),
-  lineConfigStatus: $("line-config-status"),
-  lineTotalCount: $("line-total-count"),
-  lineUnlearnedCount: $("line-unlearned-count"),
-  lineUsersCount: $("line-users-count"),
-  lineTopicSelect: $("line-topic-select"),
-  lineProactiveBtn: $("line-proactive-btn"),
-  lineLearnBtn: $("line-learn-btn"),
-  lineRefreshBtn: $("line-refresh-btn"),
-  webhookUrlCode: $("webhook-url-code"),
-  copyWebhookBtn: $("copy-webhook-btn"),
-  lineLogsList: $("line-logs-list"),
-  lineLogsBadge: $("line-logs-badge"),
-  lineCurrentPersonaName: $("line-current-persona-name"),
-  setLineActivePersonaBtn: $("set-line-active-persona-btn"),
-  lineActivePersonaBadge: $("line-active-persona-badge"),
-
-  // LINEチャット履歴インポート
-  lineImportText: $("line-import-text"),
-  lineImportFile: $("line-import-file"),
-  lineImportFilename: $("line-import-filename"),
-  lineImportBtn: $("line-import-btn"),
-  lineImportStatus: $("line-import-status"),
+  // 展示進行・エンディング & アンケート
+  visitorTurnBadge: $("visitor-turn-badge"),
+  endingTurnsSelect: $("ending-turns-select"),
+  triggerEndingBtn: $("trigger-ending-btn"),
+  openSurveyStatsBtn: $("open-survey-stats-btn"),
+  miniSurveyTotal: $("mini-survey-total"),
+  resetVisitorBtn: $("reset-visitor-btn"),
+  noiseGateRange: $("noise-gate-range"),
+  noiseGateLabel: $("noise-gate-label"),
+  pttModeToggle: $("ptt-mode-toggle"),
+  endingSurveyOverlay: $("ending-survey-overlay"),
+  surveyEyebrow: $("survey-eyebrow"),
+  surveyCloseBtn: $("survey-close-btn"),
+  surveyQuestionTitle: $("survey-question-title"),
+  surveyQuestionSub: $("survey-question-sub"),
+  surveyChoiceGrid: $("survey-choice-grid"),
+  voteEternalBtn: $("vote-eternal-btn"),
+  voteNowBtn: $("vote-now-btn"),
+  surveyStatsView: $("survey-stats-view"),
+  surveyThanksBanner: $("survey-thanks-banner"),
+  statsBarEternal: $("stats-bar-eternal"),
+  statsBarNow: $("stats-bar-now"),
+  statCardEternal: $("stat-card-eternal"),
+  statCardNow: $("stat-card-now"),
+  statEternalPct: $("stat-eternal-pct"),
+  statEternalCount: $("stat-eternal-count"),
+  statNowPct: $("stat-now-pct"),
+  statNowCount: $("stat-now-count"),
+  statTotalBadge: $("stat-total-badge"),
+  surveyNextVisitorBtn: $("survey-next-visitor-btn"),
+  surveyBackToVoteBtn: $("survey-back-to-vote-btn"),
+  prepareExhibitionBtn: $("prepare-exhibition-btn"),
+  surveyResetStatsBtn: $("survey-reset-stats-btn"),
 
   // 声管理モーダル
   manageVoicesBtn: $("manage-voices-btn"),
@@ -284,7 +299,7 @@ function switchTab(targetBtn, targetPanel) {
   const tabs = [
     { btn: els.tabChat, panel: els.panelChat },
     { btn: els.tabTts, panel: els.panelTts },
-    { btn: els.tabLine, panel: els.panelLine },
+    { btn: els.tabInterview, panel: els.panelInterview },
   ];
   for (const t of tabs) {
     if (!t.btn || !t.panel) continue;
@@ -292,9 +307,6 @@ function switchTab(targetBtn, targetPanel) {
     t.btn.classList.toggle("is-active", isTarget);
     t.btn.setAttribute("aria-selected", String(isTarget));
     t.panel.classList.toggle("is-hidden", !isTarget);
-  }
-  if (targetBtn === els.tabLine) {
-    loadLineStatus();
   }
 }
 
@@ -308,94 +320,12 @@ els.tabTts.addEventListener("click", () => {
   els.ttsText.focus();
 });
 
-if (els.tabLine) {
-  els.tabLine.addEventListener("click", () => {
-    switchTab(els.tabLine, els.panelLine);
+if (els.tabInterview) {
+  els.tabInterview.addEventListener("click", () => {
+    switchTab(els.tabInterview, els.panelInterview);
+    updateInterviewTargetBadge();
+    if (els.ivInput) els.ivInput.focus();
   });
-}
-
-/* ---------- LINE 育成パネル管理 ---------- */
-
-async function loadLineStatus() {
-  try {
-    const res = await fetch("/api/line/status?person_id=" + encodeURIComponent(currentPersonaId));
-    if (!res.ok) return;
-    const data = await res.json();
-
-    if (els.lineBadge) {
-      if (data.configured) {
-        els.lineBadge.textContent = "LINE: 連携済";
-        els.lineBadge.className = "badge badge-success";
-      } else {
-        els.lineBadge.textContent = "LINE: 未設定";
-        els.lineBadge.className = "badge badge-warn";
-      }
-    }
-
-    if (els.lineConfigStatus) {
-      els.lineConfigStatus.textContent = data.configured ? "連携中（準備OK）" : "未設定 (.env確認)";
-      els.lineConfigStatus.style.color = data.configured ? "#06c755" : "var(--warn)";
-    }
-    if (els.lineTotalCount) els.lineTotalCount.textContent = `${data.total_logs} 件`;
-    if (els.lineUnlearnedCount) els.lineUnlearnedCount.textContent = `${data.unlearned_logs} 件`;
-    if (els.lineUsersCount) els.lineUsersCount.textContent = `${data.users_count || 0} 人`;
-    if (els.lineLogsBadge) els.lineLogsBadge.textContent = `${data.total_logs} 件`;
-
-    if (els.lineActivePersonaBadge) {
-      els.lineActivePersonaBadge.textContent = data.default_persona_name || "市川 拓";
-    }
-
-    // Webhook URL の表示（現在のホストから自動生成）
-    if (els.webhookUrlCode) {
-      const url = `${window.location.origin}/api/line/webhook`;
-      els.webhookUrlCode.textContent = url;
-    }
-
-    renderLineLogs(data.recent_logs || []);
-  } catch (e) {
-    console.warn("LINEステータス取得失敗:", e);
-  }
-}
-
-function renderLineLogs(logs) {
-  if (!els.lineLogsList) return;
-  els.lineLogsList.innerHTML = "";
-
-  if (!logs || logs.length === 0) {
-    els.lineLogsList.innerHTML = '<div class="empty-state">まだLINEからの会話ログがありません。LINEで話しかけるとここにリアルタイムで蓄積されます。</div>';
-    return;
-  }
-
-  // 新しい順に表示
-  const reversed = [...logs].reverse();
-  for (const item of reversed) {
-    const card = document.createElement("div");
-    card.className = "line-log-card";
-
-    // どのペルソナの発言か動的に判定
-    const targetP = personasList.find((p) => p.id === (item.person_id || "taku"));
-    const senderName = targetP ? (targetP.nickname || targetP.name) : "本人";
-
-    const userRow = document.createElement("div");
-    userRow.className = "log-row-user";
-    userRow.innerHTML = `<span class="log-tag log-tag-user">${escapeHtml(senderName)}</span> <span>${escapeHtml(item.user_message)}</span>`;
-
-    const aiRow = document.createElement("div");
-    aiRow.className = "log-row-ai";
-    aiRow.innerHTML = `<span class="log-tag log-tag-ai">AI</span> <span>${escapeHtml(item.ai_reply)}</span>`;
-
-    const metaFoot = document.createElement("div");
-    metaFoot.className = "log-meta-foot";
-
-    const timeStr = item.timestamp ? new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "";
-    const statusClass = item.learned ? "learned" : "unlearned";
-    const statusText = item.learned ? "学習済" : "未学習";
-
-    metaFoot.innerHTML = `<span>${timeStr} (${escapeHtml(targetP ? targetP.name : "市川 拓")})</span> <span class="status-pill ${statusClass}">${statusText}</span>`;
-
-    card.append(userRow, aiRow, metaFoot);
-    els.lineLogsList.append(card);
-  }
 }
 
 function escapeHtml(str) {
@@ -405,178 +335,6 @@ function escapeHtml(str) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
-}
-
-if (els.setLineActivePersonaBtn) {
-  els.setLineActivePersonaBtn.addEventListener("click", async () => {
-    try {
-      const res = await fetch(`/api/personas/${encodeURIComponent(currentPersonaId)}/set_line_default`, {
-        method: "POST",
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "設定に失敗しました");
-      showToast(data.message || "LINEの対話・学習相手を変更しました！");
-      await loadLineStatus();
-    } catch (e) {
-      showToast(e.message);
-    }
-  });
-}
-
-if (els.lineRefreshBtn) {
-  els.lineRefreshBtn.addEventListener("click", () => {
-    loadLineStatus();
-    showToast("LINE会話ログを更新しました");
-  });
-}
-
-if (els.copyWebhookBtn && els.webhookUrlCode) {
-  els.copyWebhookBtn.addEventListener("click", () => {
-    navigator.clipboard.writeText(els.webhookUrlCode.textContent).then(() => {
-      showToast("Webhook URL をコピーしました！");
-    }).catch(() => {
-      showToast("コピーに失敗しました。直接選択してコピーしてください。");
-    });
-  });
-}
-
-if (els.lineProactiveBtn) {
-  els.lineProactiveBtn.addEventListener("click", async () => {
-    els.lineProactiveBtn.disabled = true;
-    els.lineProactiveBtn.classList.add("is-loading");
-    els.lineProactiveBtn.querySelector(".btn-label").textContent = "Geminiが話題を考案中...";
-
-    const categoryId = els.lineTopicSelect ? els.lineTopicSelect.value : "";
-
-    try {
-      const res = await fetch("/api/line/proactive", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ category_id: categoryId, person_id: currentPersonaId }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "自発質問の送信に失敗しました");
-
-      showToast(data.message || "LINEに質問を送信しました！");
-      await loadLineStatus();
-    } catch (e) {
-      showToast(e.message);
-    } finally {
-      els.lineProactiveBtn.disabled = false;
-      els.lineProactiveBtn.classList.remove("is-loading");
-      els.lineProactiveBtn.querySelector(".btn-label").textContent = "💡 質問する（話題を振る）";
-    }
-  });
-}
-
-if (els.lineLearnBtn) {
-  els.lineLearnBtn.addEventListener("click", async () => {
-    els.lineLearnBtn.disabled = true;
-    els.lineLearnBtn.classList.add("is-loading");
-    els.lineLearnBtn.querySelector(".btn-label").textContent = "AI人格を学習・更新中...";
-
-    try {
-      const res = await fetch("/api/line/learn", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ person_id: currentPersonaId }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "学習に失敗しました");
-
-      showToast(data.message || "LINEの会話からAI人格を学習・更新しました！");
-      await loadLineStatus();
-    } catch (e) {
-      showToast(e.message);
-    } finally {
-      els.lineLearnBtn.disabled = false;
-      els.lineLearnBtn.classList.remove("is-loading");
-      els.lineLearnBtn.querySelector(".btn-label").textContent = "✨ LINE会話からAI人格を学習・更新";
-    }
-  });
-}
-
-/* ---------- LINEチャット履歴の一括インポート・学習 ---------- */
-
-if (els.lineImportFile) {
-  els.lineImportFile.addEventListener("change", async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    if (els.lineImportFilename) els.lineImportFilename.textContent = file.name;
-
-    try {
-      const buffer = await file.arrayBuffer();
-      // まず UTF-8 でデコード
-      let text = new TextDecoder("utf-8", { fatal: false }).decode(buffer);
-
-      // 文字化け（置換文字 \ufffd）が多い場合、Windows/LINEエクスポート特有の Shift-JIS (CP932) を試行
-      const ufffdCount = (text.match(/\ufffd/g) || []).length;
-      if (ufffdCount > 5) {
-        try {
-          const sjisText = new TextDecoder("shift-jis").decode(buffer);
-          const sjisUfffd = (sjisText.match(/\ufffd/g) || []).length;
-          if (sjisUfffd < ufffdCount) {
-            text = sjisText;
-          }
-        } catch (_) {}
-      }
-
-      // 不可視制御文字・BOM・NULL文字等をサニタイズ
-      text = text
-        .replace(/\ufeff/g, "")
-        .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, "");
-
-      if (els.lineImportText) {
-        els.lineImportText.value = text;
-      }
-    } catch (err) {
-      console.warn("ファイル読み込みフォールバック:", err);
-      const reader = new FileReader();
-      reader.onload = (evt) => {
-        if (els.lineImportText) els.lineImportText.value = evt.target.result;
-      };
-      reader.readAsText(file, "utf-8");
-    }
-  });
-}
-
-if (els.lineImportBtn) {
-  els.lineImportBtn.addEventListener("click", async () => {
-    const text = (els.lineImportText ? els.lineImportText.value : "").trim();
-    if (!text) {
-      showToast("チャット履歴のテキストを入力するかファイルを選択してください");
-      return;
-    }
-
-    els.lineImportBtn.disabled = true;
-    els.lineImportBtn.classList.add("is-loading");
-    els.lineImportBtn.querySelector(".btn-label").textContent = "Geminiが解析・学習中...";
-    if (els.lineImportStatus) els.lineImportStatus.textContent = "⏳ 会話ログの解析と人格学習を実行しています...";
-
-    try {
-      const res = await fetch("/api/line/import", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, auto_learn: true, person_id: currentPersonaId }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "インポートに失敗しました");
-
-      if (els.lineImportStatus) els.lineImportStatus.textContent = `✓ ${data.message}`;
-      showToast("チャット履歴を取り込み、AI人格に学習させました！");
-      if (els.lineImportText) els.lineImportText.value = "";
-      if (els.lineImportFilename) els.lineImportFilename.textContent = "";
-      if (els.lineImportFile) els.lineImportFile.value = "";
-      await loadLineStatus();
-    } catch (e) {
-      if (els.lineImportStatus) els.lineImportStatus.textContent = `❌ エラー: ${e.message}`;
-      showToast(e.message);
-    } finally {
-      els.lineImportBtn.disabled = false;
-      els.lineImportBtn.classList.remove("is-loading");
-      els.lineImportBtn.querySelector(".btn-label").textContent = "📥 チャットを読み込んで学習";
-    }
-  });
 }
 
 
@@ -655,10 +413,11 @@ audioQueue.onStateChange = (playing, current) => {
 /* ---------- アバター映像（Ditto TalkingHead）連携 & 別画面制御 ---------- */
 
 let avatarWinRef = null;
+let lastAvatarAliveAt = 0;
 const avatarBC = ("BroadcastChannel" in window) ? new BroadcastChannel("mirai_avatar_channel") : null;
 
 function isAvatarWinOpen() {
-  return Boolean(avatarWinRef && !avatarWinRef.closed);
+  return Boolean((avatarWinRef && !avatarWinRef.closed) || (Date.now() - lastAvatarAliveAt < 4500));
 }
 
 function openAvatarWindow() {
@@ -732,9 +491,9 @@ function playMainIdleIndex(idx) {
   els.mainAvatarIdleVideo.src = targetUrl;
   els.mainAvatarIdleVideo.onloadeddata = () => {
     els.mainAvatarIdleVideo.style.display = "block";
-    els.mainAvatarIdleVideo.play().catch(() => {});
+    els.mainAvatarIdleVideo.play().catch(() => { });
   };
-  els.mainAvatarIdleVideo.play().catch(() => {});
+  els.mainAvatarIdleVideo.play().catch(() => { });
 }
 
 function setMainListeningMode(listening) {
@@ -749,7 +508,7 @@ function setMainListeningMode(listening) {
     els.mainAvatarIdleVideo.loop = true;
     els.mainAvatarIdleVideo.src = mainListenVideoUrl;
     els.mainAvatarIdleVideo.style.display = "block";
-    els.mainAvatarIdleVideo.play().catch(() => {});
+    els.mainAvatarIdleVideo.play().catch(() => { });
   } else if (!next && mainIdlePlaylist.length > 0) {
     playMainIdleIndex(mainIdleIdx);
   }
@@ -784,7 +543,7 @@ function setMainIdleVideo(idleUrlsOrSingle, listenUrl = undefined) {
   if (isMainListening && mainListenVideoUrl) return;
   els.mainAvatarIdleVideo.loop = (mainIdlePlaylist.length === 1);
   if (sameList && els.mainAvatarIdleVideo.style.display === "block") {
-    if (els.mainAvatarIdleVideo.paused) els.mainAvatarIdleVideo.play().catch(() => {});
+    if (els.mainAvatarIdleVideo.paused) els.mainAvatarIdleVideo.play().catch(() => { });
     return;
   }
   if (currentMainIdleUrl && mainIdlePlaylist.includes(currentMainIdleUrl) && els.mainAvatarIdleVideo.style.display === "block") {
@@ -814,7 +573,7 @@ async function refreshFillerClips({ trigger = true } = {}) {
     if (data.generating && mainFillerClips.length < 5) {
       fillerPollTimer = setTimeout(() => refreshFillerClips({ trigger: false }), 3500);
     }
-  } catch (_) {}
+  } catch (_) { }
 }
 
 function playInstantFiller(userMessage) {
@@ -854,7 +613,7 @@ async function pollIdleVideoIfReady() {
     } else if (st.idle_video_url) {
       setMainIdleVideo(st.idle_video_url, st.listen_video_url || "");
     }
-  } catch (_) {}
+  } catch (_) { }
 }
 setInterval(pollIdleVideoIfReady, 2500);
 
@@ -958,15 +717,33 @@ if (els.avatarUploadInput) {
 if (avatarBC) {
   avatarBC.onmessage = (ev) => {
     const msg = ev.data || {};
-    if (msg.type === "source_changed" && msg.filename) {
+    if (msg.type === "avatar_alive") {
+      lastAvatarAliveAt = Date.now();
+      if (els.mainAvatarVideo) els.mainAvatarVideo.muted = true;
+    } else if (msg.type === "avatar_closed") {
+      lastAvatarAliveAt = 0;
+    } else if (msg.type === "source_changed" && msg.filename) {
       loadAvatarSources();
     } else if (msg.type === "avatar_chat_sync" && msg.userText && msg.replyText) {
       appendChatBubble("user", msg.userText);
       appendChatBubble("model", msg.replyText);
       chatHistory.push({ role: "user", text: msg.userText });
       chatHistory.push({ role: "model", text: msg.replyText });
+      handleVisitorTurnCompleted({ waitPlayback: true });
+    } else if (msg.type === "survey_updated" && msg.stats) {
+      renderSurveyStats(msg.stats, msg.pickedChoice || null, { showThanks: Boolean(msg.pickedChoice) });
+      if (msg.openOverlay) {
+        openSurveyOverlay("stats", msg.pickedChoice || null);
+      }
+    } else if (msg.type === "visitor_reset") {
+      resetVisitorSession({ broadcast: false });
+    } else if (msg.type === "ending_trigger_req") {
+      startEndingSequence();
+    } else if (msg.type === "exhibit_clip" && msg.video_url) {
+      playMainPreviewVideo(msg.video_url);
     }
   };
+  try { avatarBC.postMessage({ type: "avatar_ping" }); } catch (_) { }
 }
 
 const mainVideoQueue = [];
@@ -1006,19 +783,19 @@ function playMainPreviewVideo(videoUrl) {
 function bargeInStopAll() {
   chatTurnSeq += 1;
   if (activeChatAbortController) {
-    try { activeChatAbortController.abort(); } catch (_) {}
+    try { activeChatAbortController.abort(); } catch (_) { }
     activeChatAbortController = null;
   }
   mainVideoQueue.length = 0;
   isPlayingMainVideo = false;
   if (els.mainAvatarVideo) {
-    try { els.mainAvatarVideo.pause(); } catch (_) {}
+    try { els.mainAvatarVideo.pause(); } catch (_) { }
     els.mainAvatarVideo.style.opacity = "0";
     els.mainAvatarVideo.style.pointerEvents = "none";
     els.mainAvatarVideo.removeAttribute("src");
   }
   if (els.audio && !els.audio.paused) {
-    try { els.audio.pause(); } catch (_) {}
+    try { els.audio.pause(); } catch (_) { }
   }
   if (typeof audioQueue !== "undefined" && audioQueue && typeof audioQueue.clear === "function") {
     audioQueue.clear();
@@ -1036,7 +813,7 @@ function notifyVideoPlayed(videoUrl) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ video_url: videoUrl }),
-  }).catch(() => {});
+  }).catch(() => { });
 }
 
 if (els.mainAvatarVideo) {
@@ -1332,8 +1109,105 @@ function toggleVoiceInput() {
   startWebSpeechStt();
 }
 
+const NOISE_GATE_KEY = "mirai-voice:noise-gate";
+const PTT_MODE_KEY = "mirai-voice:ptt-mode";
+const NOISE_GATE_LABELS = {
+  1: "1: 静か",
+  2: "2: やや静か",
+  3: "3: 標準",
+  4: "4: 騒がしい会場",
+  5: "5: 爆音会場",
+};
+let noiseGateLevel = (() => {
+  const n = Number(localStorage.getItem(NOISE_GATE_KEY) || "3");
+  return Number.isFinite(n) ? Math.max(1, Math.min(5, Math.round(n))) : 3;
+})();
+let pttModeEnabled = localStorage.getItem(PTT_MODE_KEY) === "1";
+let pttHolding = false;
+
+function updateNoiseGateUi() {
+  if (els.noiseGateRange) {
+    els.noiseGateRange.value = String(noiseGateLevel);
+    setRangeFill(els.noiseGateRange);
+  }
+  if (els.noiseGateLabel) {
+    els.noiseGateLabel.textContent = NOISE_GATE_LABELS[noiseGateLevel] || "3: 標準";
+  }
+  if (mainVad && typeof mainVad.setNoiseGateLevel === "function") {
+    mainVad.setNoiseGateLevel(noiseGateLevel);
+  }
+}
+
+function updatePttUi() {
+  if (els.pttModeToggle) {
+    els.pttModeToggle.checked = pttModeEnabled;
+  }
+  if (els.micBtn && !isRecordingVoice) {
+    els.micBtn.title = pttModeEnabled
+      ? "押している間だけ録音します（離すと送信）"
+      : "マイクで音声入力（クリックで開始/停止）";
+  }
+}
+
+if (els.noiseGateRange) {
+  els.noiseGateRange.addEventListener("input", () => {
+    noiseGateLevel = Math.max(1, Math.min(5, Math.round(Number(els.noiseGateRange.value) || 3)));
+    localStorage.setItem(NOISE_GATE_KEY, String(noiseGateLevel));
+    updateNoiseGateUi();
+    if (avatarBC) {
+      avatarBC.postMessage({ type: "noise_gate_update", level: noiseGateLevel });
+    }
+  });
+}
+
+if (els.pttModeToggle) {
+  els.pttModeToggle.addEventListener("change", () => {
+    pttModeEnabled = Boolean(els.pttModeToggle.checked);
+    localStorage.setItem(PTT_MODE_KEY, pttModeEnabled ? "1" : "0");
+    updatePttUi();
+    if (avatarBC) {
+      avatarBC.postMessage({ type: "ptt_mode_update", enabled: pttModeEnabled });
+    }
+    showToast(
+      pttModeEnabled
+        ? "👇 長押し録音(PTT)をONにしました（🎤ボタンを押している間だけ録音）"
+        : "🎤 通常マイクモードに戻しました（クリックで開始/停止）"
+    );
+  });
+}
+
+function stopVoiceInputIfRecording() {
+  if (!isRecordingVoice) return;
+  if (mediaRecorder && mediaRecorder.state === "recording") {
+    stopMediaRecorderStt();
+  } else if (speechRec) {
+    try { speechRec.stop(); } catch (_) { }
+  }
+}
+
 if (els.micBtn) {
-  els.micBtn.addEventListener("click", toggleVoiceInput);
+  els.micBtn.addEventListener("click", (e) => {
+    if (pttModeEnabled) {
+      e.preventDefault();
+      return;
+    }
+    toggleVoiceInput();
+  });
+  els.micBtn.addEventListener("pointerdown", (e) => {
+    if (!pttModeEnabled) return;
+    e.preventDefault();
+    if (pttHolding || isRecordingVoice) return;
+    pttHolding = true;
+    try { els.micBtn.setPointerCapture(e.pointerId); } catch (_) { }
+    startWebSpeechStt();
+  });
+  const endPttHold = () => {
+    if (!pttHolding) return;
+    pttHolding = false;
+    stopVoiceInputIfRecording();
+  };
+  els.micBtn.addEventListener("pointerup", endPttHold);
+  els.micBtn.addEventListener("pointercancel", endPttHold);
 }
 
 /* ---------- ハンズフリー常時対話 (VAD + 割り込み + 傾聴うなずき) ---------- */
@@ -1374,6 +1248,7 @@ async function toggleMainHandsFree() {
   }
 
   mainVad = new window.HandsFreeVAD({
+    noiseGateLevel,
     isAiSpeaking: () => isPlayingMainVideo || Boolean(activeChatAbortController) || (els.audio && !els.audio.paused),
     onBargeIn: () => {
       bargeInStopAll();
@@ -1552,7 +1427,7 @@ async function sendChat() {
   chatTurnSeq += 1;
   const myTurnSeq = chatTurnSeq;
   if (activeChatAbortController) {
-    try { activeChatAbortController.abort(); } catch (_) {}
+    try { activeChatAbortController.abort(); } catch (_) { }
   }
   activeChatAbortController = new AbortController();
 
@@ -1821,6 +1696,11 @@ async function sendChat() {
           // 会話履歴更新
           chatHistory.push({ role: "user", text: message });
           chatHistory.push({ role: "model", text: fullReplyText });
+          handleVisitorTurnCompleted({
+            waitPlayback: true,
+            pendingChain: avatarPipelineChain,
+            turnSeq: myTurnSeq,
+          });
         } else if (payload.type === "error") {
           throw new Error(payload.message || "ストリーミングエラー");
         }
@@ -1867,7 +1747,7 @@ function createStreamingAiBubble() {
 function appendChatBubble(role, text, audioItem = null, timing = null) {
   const bubble = document.createElement("div");
   bubble.className = `chat-bubble chat-bubble-${role === "user" ? "user" : "ai"}`;
-  
+
   const p = document.createElement("p");
   p.textContent = text;
   bubble.append(p);
@@ -2231,9 +2111,18 @@ async function loadPersonas() {
 
 function updateCurrentPersonaUI() {
   const current = personasList.find((p) => p.id === currentPersonaId);
-  const name = current ? `${current.name} (${current.nickname || current.name})` : "市川 拓 (たく)";
-  if (els.lineCurrentPersonaName) {
-    els.lineCurrentPersonaName.textContent = name;
+  const canDelete = Boolean(current && current.id !== "taku");
+  if (els.deletePersonaBtn) {
+    els.deletePersonaBtn.classList.toggle("is-hidden", !canDelete);
+  }
+  if (els.dialogDeletePersonaBtn) {
+    els.dialogDeletePersonaBtn.classList.toggle("is-hidden", !canDelete);
+  }
+  if (typeof syncInterviewPersonaContext === "function") {
+    syncInterviewPersonaContext(currentPersonaId);
+  }
+  if (typeof updateInterviewTargetBadge === "function") {
+    updateInterviewTargetBadge();
   }
   // そのペルソナに声が設定されていれば声を自動選択し、紐づく画像も同期
   if (current && current.voice_name && els.voice) {
@@ -2245,90 +2134,55 @@ function updateCurrentPersonaUI() {
   }
 }
 
-if (els.personaSelect) {
-  els.personaSelect.addEventListener("change", async (e) => {
-    currentPersonaId = e.target.value;
+async function deleteCurrentPersona() {
+  const current = personasList.find((p) => p.id === currentPersonaId);
+  if (!current || current.id === "taku") {
+    showToast("デフォルトの人物（市川 拓）は削除できません");
+    return;
+  }
+  const label = current.nickname && current.nickname !== current.name
+    ? `${current.name} (${current.nickname})`
+    : current.name;
+  const ok = confirm(
+    `「${label}」を削除しますか？\n\n※ この人物専用に登録されたクローン音声・顔画像・キャッシュ動画もあわせて削除されます。`
+  );
+  if (!ok) return;
+
+  try {
+    const res = await fetch(`/api/personas/${encodeURIComponent(current.id)}?cleanup_assets=1`, {
+      method: "DELETE",
+    });
+    const data = await safeJsonResponse(res);
+    if (!res.ok) throw new Error(data.error || "削除に失敗しました");
+
+    if (els.dialog && els.dialog.open) els.dialog.close();
+    if (typeof deleteSavedInterviewSession === "function") {
+      deleteSavedInterviewSession(current.id);
+    }
+    currentPersonaId = "taku";
     localStorage.setItem("mirai-voice:current-persona", currentPersonaId);
-    updateCurrentPersonaUI();
-
-    // LINEの会話・学習対象も連動切り替え
-    try {
-      await fetch(`/api/personas/${encodeURIComponent(currentPersonaId)}/set_line_default`, {
-        method: "POST",
-      });
-    } catch (_) {}
-
-    loadLineStatus();
-    showToast(`操作対象・LINE学習対象を「${els.personaSelect.options[els.personaSelect.selectedIndex].text}」に切り替えました`);
-  });
-}
-
-function populateNpVoiceSelect() {
-  if (!els.npVoiceSelect || !els.voice) return;
-  els.npVoiceSelect.innerHTML = '<option value="">（後で設定）</option>';
-  for (const opt of els.voice.options) {
-    if (!opt.value) continue;
-    const o = document.createElement("option");
-    o.value = opt.value;
-    o.textContent = opt.textContent;
-    els.npVoiceSelect.appendChild(o);
+    await loadAvatarSources();
+    await loadVoices();
+    await loadPersonas();
+    showToast(`🗑 「${label}」を削除しました`);
+  } catch (err) {
+    showToast(err.message || "削除に失敗しました");
   }
 }
 
-if (els.addPersonaBtn) {
-  els.addPersonaBtn.addEventListener("click", () => {
-    if (!els.newPersonaDialog) return;
-    if (els.npStatus) els.npStatus.textContent = "";
-    if (els.formNewPersona) els.formNewPersona.reset();
-    populateNpVoiceSelect();
-    els.newPersonaDialog.showModal();
-  });
+if (els.deletePersonaBtn) {
+  els.deletePersonaBtn.addEventListener("click", deleteCurrentPersona);
+}
+if (els.dialogDeletePersonaBtn) {
+  els.dialogDeletePersonaBtn.addEventListener("click", deleteCurrentPersona);
 }
 
-if (els.closeNewPersonaBtn) {
-  els.closeNewPersonaBtn.addEventListener("click", () => {
-    if (els.newPersonaDialog) els.newPersonaDialog.close();
-  });
-}
-
-if (els.formNewPersona) {
-  els.formNewPersona.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    if (!els.submitNewPersonaBtn) return;
-    els.submitNewPersonaBtn.disabled = true;
-    if (els.npStatus) els.npStatus.textContent = "AI人格を作成中...";
-
-    const payload = {
-      id: els.npId.value.trim(),
-      name: els.npName.value.trim(),
-      nickname: els.npNickname.value.trim(),
-      first_person: els.npFirstPerson.value.trim(),
-      attribute: els.npAttribute.value.trim(),
-      personality: els.npPersonality.value.trim(),
-      favorites: els.npFavorites.value.trim(),
-      voice_name: els.npVoiceSelect ? els.npVoiceSelect.value : "",
-    };
-
-    try {
-      const res = await fetch("/api/personas", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "作成に失敗しました");
-
-      currentPersonaId = data.persona.id;
-      showToast(`「${data.persona.name}」の分身AIを作成しました！`);
-      await loadPersonas();
-      await loadLineStatus();
-      if (els.newPersonaDialog) els.newPersonaDialog.close();
-    } catch (err) {
-      if (els.npStatus) els.npStatus.textContent = `❌ ${err.message}`;
-      showToast(err.message);
-    } finally {
-      els.submitNewPersonaBtn.disabled = false;
-    }
+if (els.personaSelect) {
+  els.personaSelect.addEventListener("change", (e) => {
+    currentPersonaId = e.target.value;
+    localStorage.setItem("mirai-voice:current-persona", currentPersonaId);
+    updateCurrentPersonaUI();
+    showToast(`対話AIを「${els.personaSelect.options[els.personaSelect.selectedIndex].text}」に切り替えました`);
   });
 }
 
@@ -2761,7 +2615,7 @@ if (els.closeVoiceDialogBtn && els.voiceDialog) els.closeVoiceDialogBtn.addEvent
       if (prev && videoInputs.some((d) => d.deviceId === prev)) {
         camSelect.value = prev;
       }
-    } catch (_) {}
+    } catch (_) { }
   }
 
   async function startCamera(deviceId = "") {
@@ -3100,6 +2954,977 @@ els.playBtn.addEventListener("click", togglePlay);
 els.clearHistory.addEventListener("click", clearHistory);
 window.addEventListener("resize", resizeCanvas);
 
+/* ---------- 展示進行（エンディング質問 & 2択アンケート・リアルタイム統計） ---------- */
+
+const ENDING_TURNS_KEY = "mirai-voice:ending-turns";
+const ENDING_QUESTION_DEFAULT = "分身で永遠を生きる？今を生き切る？あなたはどちらを選びますか。";
+let visitorTurnCount = 0;
+let endingTriggerTurns = (() => {
+  const saved = localStorage.getItem(ENDING_TURNS_KEY);
+  const n = saved !== null ? Number(saved) : 3;
+  return Number.isFinite(n) && n >= 0 ? n : 3;
+})();
+let endingActive = false;
+let endingVotedThisSession = false;
+let latestSurveyStats = { eternal: 0, now: 0, total: 0, eternal_pct: 0, now_pct: 0 };
+
+if (els.chatMessages) {
+  els.chatMessages.addEventListener("click", (e) => {
+    const chip = e.target.closest(".prompt-hint-chip");
+    if (!chip) return;
+    const promptText = chip.getAttribute("data-prompt") || chip.textContent.trim();
+    if (!promptText || (els.sendChatBtn && els.sendChatBtn.disabled)) return;
+    els.chatInput.value = promptText;
+    sendChat();
+  });
+}
+
+async function playExhibitionClip(kind, { showBubble = false, bubbleTitle = "" } = {}) {
+  const pName = getActiveDisplayPersonaName();
+  const voice = els.voice ? els.voice.value : "";
+  const source = els.avatarSourceSelect ? els.avatarSourceSelect.value : "";
+  const ttsProvider = els.ttsProviderSelect ? els.ttsProviderSelect.value : "fish";
+  const useAvatarVideo = els.enableAvatarVideoToggle ? els.enableAvatarVideoToggle.checked : true;
+  if (!voice) return null;
+
+  try {
+    const res = await fetch("/api/exhibition/clip", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        kind,
+        voice,
+        source,
+        tts_provider: ttsProvider,
+        avatar_mode: useAvatarVideo,
+        persona_name: pName,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) return null;
+
+    if (showBubble && data.text && els.chatMessages) {
+      const b = document.createElement("div");
+      b.className = "chat-bubble chat-bubble-ai";
+      b.innerHTML = bubbleTitle
+        ? `<p><strong>${escapeHtml(bubbleTitle)}</strong><br>${escapeHtml(data.text)}</p>`
+        : `<p>${escapeHtml(data.text)}</p>`;
+      els.chatMessages.append(b);
+      els.chatMessages.scrollTop = els.chatMessages.scrollHeight;
+    }
+
+    if (data.video_url) {
+      playMainPreviewVideo(data.video_url);
+      if (avatarBC) {
+        avatarBC.postMessage({
+          type: "exhibit_clip",
+          kind,
+          text: data.text,
+          video_url: data.video_url,
+          persona_name: pName,
+        });
+      }
+    } else if (data.audio_base64) {
+      const mime = data.audio_mime || "audio/mpeg";
+      const byteChars = atob(data.audio_base64);
+      const byteNums = new Array(byteChars.length);
+      for (let i = 0; i < byteChars.length; i++) byteNums[i] = byteChars.charCodeAt(i);
+      const blob = new Blob([new Uint8Array(byteNums)], { type: mime });
+      const url = URL.createObjectURL(blob);
+      ensureAudioGraph();
+      audioQueue.enqueue({ url, text: data.text || "" });
+    }
+    return data;
+  } catch (err) {
+    console.warn("展示クリップ再生失敗:", kind, err);
+    return null;
+  }
+}
+
+function getActiveDisplayPersonaName() {
+  if (currentPersonaId === "taku") return "AI拓";
+  const cur = personasList.find((p) => p.id === currentPersonaId);
+  return cur ? `AI${cur.nickname || cur.name}` : "AI拓";
+}
+
+function updateExhibitionBarUI() {
+  if (els.endingTurnsSelect) {
+    const valStr = String(endingTriggerTurns);
+    if (Array.from(els.endingTurnsSelect.options).some((o) => o.value === valStr)) {
+      els.endingTurnsSelect.value = valStr;
+    }
+  }
+  if (els.visitorTurnBadge) {
+    if (endingTriggerTurns > 0) {
+      els.visitorTurnBadge.textContent = `🎭 ${visitorTurnCount} / ${endingTriggerTurns} 往復`;
+    } else {
+      els.visitorTurnBadge.textContent = `🎭 ${visitorTurnCount} 往復 (手動)`;
+    }
+  }
+  if (els.miniSurveyTotal) {
+    els.miniSurveyTotal.textContent = String(latestSurveyStats.total || 0);
+  }
+}
+
+async function fetchSurveyStats() {
+  try {
+    const res = await fetch("/api/survey/stats");
+    if (!res.ok) return latestSurveyStats;
+    const stats = await res.json();
+    latestSurveyStats = stats;
+    updateExhibitionBarUI();
+    return stats;
+  } catch (_) {
+    return latestSurveyStats;
+  }
+}
+
+function renderSurveyStats(stats, pickedChoice = null, { showThanks = false } = {}) {
+  if (!stats) return;
+  latestSurveyStats = stats;
+  updateExhibitionBarUI();
+
+  const total = Number(stats.total || 0);
+  const eternal = Number(stats.eternal || 0);
+  const nowCnt = Number(stats.now || 0);
+  const eternalPct = total > 0 ? Number(stats.eternal_pct || 0) : 0;
+  const nowPct = total > 0 ? Number(stats.now_pct || 0) : 0;
+
+  if (els.statsBarEternal) {
+    els.statsBarEternal.style.width = total > 0 ? `${eternalPct}%` : "50%";
+  }
+  if (els.statsBarNow) {
+    els.statsBarNow.style.width = total > 0 ? `${nowPct}%` : "50%";
+  }
+  if (els.statEternalPct) els.statEternalPct.textContent = `${eternalPct.toFixed(1)}%`;
+  if (els.statEternalCount) els.statEternalCount.textContent = `${eternal} 票`;
+  if (els.statNowPct) els.statNowPct.textContent = `${nowPct.toFixed(1)}%`;
+  if (els.statNowCount) els.statNowCount.textContent = `${nowCnt} 票`;
+  if (els.statTotalBadge) els.statTotalBadge.textContent = `👥 累計回答数: ${total} 人`;
+
+  if (els.statCardEternal) els.statCardEternal.classList.toggle("is-picked", pickedChoice === "eternal");
+  if (els.statCardNow) els.statCardNow.classList.toggle("is-picked", pickedChoice === "now");
+
+  if (els.surveyThanksBanner) {
+    if (showThanks && pickedChoice) {
+      const label = pickedChoice === "eternal" ? "分身で永遠を生きる" : "今を生き切る";
+      els.surveyThanksBanner.textContent = `✨ ご回答ありがとうございました！（あなたの選択：「${label}」）`;
+      els.surveyThanksBanner.classList.remove("is-hidden");
+    } else {
+      els.surveyThanksBanner.classList.add("is-hidden");
+    }
+  }
+}
+
+function openSurveyOverlay(mode = "vote", pickedChoice = null) {
+  if (!els.endingSurveyOverlay) return;
+  const pName = getActiveDisplayPersonaName();
+  if (els.surveyEyebrow) {
+    els.surveyEyebrow.textContent =
+      mode === "stats" ? "📊 来場者アンケート リアルタイム統計" : `✨ ${pName}からの最後の質問`;
+  }
+  if (els.surveyChoiceGrid) {
+    els.surveyChoiceGrid.classList.toggle("is-hidden", mode !== "vote");
+  }
+  if (els.surveyStatsView) {
+    els.surveyStatsView.classList.toggle("is-hidden", mode !== "stats");
+  }
+  if (els.surveyBackToVoteBtn) {
+    els.surveyBackToVoteBtn.classList.toggle("is-hidden", mode !== "stats" || endingVotedThisSession);
+  }
+  if (mode === "stats") {
+    renderSurveyStats(latestSurveyStats, pickedChoice, { showThanks: Boolean(pickedChoice) });
+  }
+  els.endingSurveyOverlay.classList.remove("is-hidden");
+}
+
+function closeSurveyOverlay() {
+  if (els.endingSurveyOverlay) {
+    els.endingSurveyOverlay.classList.add("is-hidden");
+  }
+}
+
+function waitForMainPlaybackIdle(maxWaitMs = 18000) {
+  return new Promise((resolve) => {
+    const startedAt = Date.now();
+    const check = () => {
+      const videoBusy = Boolean(isPlayingMainVideo || mainVideoQueue.length > 0);
+      const audioBusy = Boolean(audioQueue && audioQueue.isPlaying);
+      if ((!videoBusy && !audioBusy) || Date.now() - startedAt >= maxWaitMs) {
+        resolve();
+        return;
+      }
+      setTimeout(check, 220);
+    };
+    check();
+  });
+}
+
+function handleVisitorTurnCompleted({ waitPlayback = true, pendingChain = null, turnSeq = null } = {}) {
+  visitorTurnCount += 1;
+  updateExhibitionBarUI();
+
+  if (endingTriggerTurns <= 0 || endingActive) return;
+  if (visitorTurnCount < endingTriggerTurns) return;
+
+  const expectedSeq = turnSeq !== null ? turnSeq : chatTurnSeq;
+  (async () => {
+    if (pendingChain) {
+      try { await pendingChain; } catch (_) { }
+    }
+    if (waitPlayback) {
+      await waitForMainPlaybackIdle(18000);
+    }
+    if (expectedSeq !== chatTurnSeq || endingActive) return;
+    await new Promise((r) => setTimeout(r, 650));
+    if (expectedSeq !== chatTurnSeq || endingActive) return;
+    startEndingSequence();
+  })();
+}
+
+async function startEndingSequence() {
+  if (endingActive) {
+    openSurveyOverlay(endingVotedThisSession ? "stats" : "vote");
+    return;
+  }
+  endingActive = true;
+  endingVotedThisSession = false;
+
+  const pName = getActiveDisplayPersonaName();
+  const voice = els.voice ? els.voice.value : "";
+  const source = els.avatarSourceSelect ? els.avatarSourceSelect.value : "";
+  const ttsProvider = els.ttsProviderSelect ? els.ttsProviderSelect.value : "fish";
+  const useAvatarVideo = els.enableAvatarVideoToggle ? els.enableAvatarVideoToggle.checked : true;
+
+  if (els.triggerEndingBtn) {
+    els.triggerEndingBtn.disabled = true;
+    els.triggerEndingBtn.textContent = "⏳ 最後の質問を準備中...";
+  }
+
+  // チャット欄に特別なエンディング吹き出しを追加
+  const endingBubble = document.createElement("div");
+  endingBubble.className = "chat-bubble chat-bubble-ending";
+  endingBubble.innerHTML = `<p><strong>✨ ${escapeHtml(pName)}からの最後の質問</strong><br>${escapeHtml(ENDING_QUESTION_DEFAULT)}</p>`;
+  if (els.chatMessages) {
+    els.chatMessages.append(endingBubble);
+    els.chatMessages.scrollTop = els.chatMessages.scrollHeight;
+  }
+
+  try {
+    const res = await fetch("/api/ending/clip", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        voice,
+        source,
+        tts_provider: ttsProvider,
+        avatar_mode: useAvatarVideo,
+        persona_name: pName,
+      }),
+    });
+    const data = await safeJsonResponse(res);
+    if (!res.ok) throw new Error(data.error || "エンディング質問の生成に失敗しました");
+
+    const stats = await fetchSurveyStats();
+
+    if (data.video_url) {
+      playMainPreviewVideo(data.video_url);
+      if (avatarBC) {
+        avatarBC.postMessage({
+          type: "ending_start",
+          text: data.text || ENDING_QUESTION_DEFAULT,
+          video_url: data.video_url,
+          persona_name: pName,
+          stats,
+        });
+      }
+      // 話し終わってから投票オーバーレイを自動で表示（最大10秒の安全タイマー付き）
+      await new Promise((r) => setTimeout(r, 300));
+      await waitForMainPlaybackIdle(10000);
+    } else if (data.audio_base64) {
+      const mime = data.audio_mime || "audio/mpeg";
+      const byteChars = atob(data.audio_base64);
+      const byteNums = new Array(byteChars.length);
+      for (let i = 0; i < byteChars.length; i++) byteNums[i] = byteChars.charCodeAt(i);
+      const blob = new Blob([new Uint8Array(byteNums)], { type: mime });
+      const url = URL.createObjectURL(blob);
+      ensureAudioGraph();
+      audioQueue.enqueue({ url, text: data.text || ENDING_QUESTION_DEFAULT });
+      if (avatarBC) {
+        avatarBC.postMessage({
+          type: "ending_start",
+          text: data.text || ENDING_QUESTION_DEFAULT,
+          video_url: null,
+          persona_name: pName,
+          stats,
+        });
+      }
+      await new Promise((r) => setTimeout(r, 300));
+      await waitForMainPlaybackIdle(10000);
+    }
+
+    if (endingActive && !endingVotedThisSession) {
+      openSurveyOverlay("vote");
+      if (avatarBC) {
+        avatarBC.postMessage({
+          type: "ending_show_poll",
+          persona_name: pName,
+          stats: latestSurveyStats,
+        });
+      }
+    }
+  } catch (err) {
+    console.warn("エンディング演出エラー:", err);
+    showToast(err.message || "最後の質問の再生に失敗しました（投票画面を表示します）");
+    await fetchSurveyStats();
+    openSurveyOverlay("vote");
+    if (avatarBC) {
+      avatarBC.postMessage({
+        type: "ending_show_poll",
+        persona_name: pName,
+        stats: latestSurveyStats,
+      });
+    }
+  } finally {
+    if (els.triggerEndingBtn) {
+      els.triggerEndingBtn.disabled = false;
+      els.triggerEndingBtn.textContent = "🎬 最後の質問へ";
+    }
+  }
+}
+
+async function submitSurveyVote(choice) {
+  if (!choice) return;
+  if (els.voteEternalBtn) els.voteEternalBtn.disabled = true;
+  if (els.voteNowBtn) els.voteNowBtn.disabled = true;
+
+  try {
+    const res = await fetch("/api/survey/vote", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        choice,
+        persona_id: currentPersonaId,
+      }),
+    });
+    const data = await safeJsonResponse(res);
+    if (!res.ok) throw new Error(data.error || "投票の記録に失敗しました");
+
+    endingVotedThisSession = true;
+    renderSurveyStats(data.stats, choice, { showThanks: true });
+    openSurveyOverlay("stats", choice);
+
+    if (avatarBC) {
+      avatarBC.postMessage({
+        type: "survey_updated",
+        stats: data.stats,
+        pickedChoice: choice,
+        openOverlay: true,
+      });
+    }
+    // 選んだ答えに応じたAI拓からの締めのひとこと（0秒キャッシュ動画）を再生
+    playExhibitionClip(choice === "eternal" ? "outro_eternal" : "outro_now");
+  } catch (err) {
+    showToast(err.message || "投票に失敗しました");
+  } finally {
+    if (els.voteEternalBtn) els.voteEternalBtn.disabled = false;
+    if (els.voteNowBtn) els.voteNowBtn.disabled = false;
+  }
+}
+
+function resetVisitorSession({ broadcast = true } = {}) {
+  bargeInStopAll();
+  visitorTurnCount = 0;
+  endingActive = false;
+  endingVotedThisSession = false;
+  chatHistory = [];
+  closeSurveyOverlay();
+  updateExhibitionBarUI();
+
+  if (els.chatMessages) {
+    els.chatMessages.innerHTML = `
+      <div class="chat-bubble chat-bubble-ai welcome-msg">
+        <p>こんにちは！話しかけてくれたら、設定された人格で考えて本人の声と顔で答えるよ。</p>
+        <div class="prompt-hint-chips" aria-label="おすすめの質問例">
+          <button class="prompt-hint-chip" type="button" data-prompt="おすすめのラーメン教えて！">🍜 おすすめのラーメンは？</button>
+          <button class="prompt-hint-chip" type="button" data-prompt="普段の趣味は何？">🎮 趣味は何？</button>
+          <button class="prompt-hint-chip" type="button" data-prompt="英語で自己紹介してみて！">🌍 英語で話してみて</button>
+        </div>
+      </div>
+    `;
+  }
+  if (els.nowPlaying) {
+    els.nowPlaying.textContent = "メッセージを送信するか話しかけてください";
+  }
+  if (broadcast && avatarBC) {
+    avatarBC.postMessage({ type: "visitor_reset" });
+  }
+  showToast("🔄 次の来場者向けに会話をリセットしました");
+}
+
+if (els.endingTurnsSelect) {
+  els.endingTurnsSelect.addEventListener("change", () => {
+    endingTriggerTurns = Number(els.endingTurnsSelect.value) || 0;
+    localStorage.setItem(ENDING_TURNS_KEY, String(endingTriggerTurns));
+    updateExhibitionBarUI();
+  });
+}
+if (els.triggerEndingBtn) {
+  els.triggerEndingBtn.addEventListener("click", () => startEndingSequence());
+}
+if (els.openSurveyStatsBtn) {
+  els.openSurveyStatsBtn.addEventListener("click", async () => {
+    const stats = await fetchSurveyStats();
+    renderSurveyStats(stats, null, { showThanks: false });
+    openSurveyOverlay("stats", null);
+  });
+}
+if (els.resetVisitorBtn) {
+  els.resetVisitorBtn.addEventListener("click", () => resetVisitorSession({ broadcast: true }));
+}
+if (els.surveyCloseBtn) {
+  els.surveyCloseBtn.addEventListener("click", () => {
+    closeSurveyOverlay();
+    if (endingVotedThisSession) endingActive = false;
+  });
+}
+if (els.voteEternalBtn) {
+  els.voteEternalBtn.addEventListener("click", () => submitSurveyVote("eternal"));
+}
+if (els.voteNowBtn) {
+  els.voteNowBtn.addEventListener("click", () => submitSurveyVote("now"));
+}
+if (els.surveyNextVisitorBtn) {
+  els.surveyNextVisitorBtn.addEventListener("click", () => resetVisitorSession({ broadcast: true }));
+}
+if (els.surveyBackToVoteBtn) {
+  els.surveyBackToVoteBtn.addEventListener("click", () => openSurveyOverlay("vote"));
+}
+if (els.prepareExhibitionBtn) {
+  els.prepareExhibitionBtn.addEventListener("click", async () => {
+    const voice = els.voice ? els.voice.value : "";
+    const source = els.avatarSourceSelect ? els.avatarSourceSelect.value : "";
+    const ttsProvider = els.ttsProviderSelect ? els.ttsProviderSelect.value : "fish";
+    els.prepareExhibitionBtn.disabled = true;
+    try {
+      const res = await fetch("/api/exhibition/prepare", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ voice, source, tts_provider: ttsProvider }),
+      });
+      const data = await res.json();
+      showToast(data.message || "⚡ 演出動画（最後の質問・投票お礼2種）の事前生成を開始しました！");
+    } catch (err) {
+      showToast("事前生成の開始に失敗しました: " + err.message);
+    } finally {
+      setTimeout(() => {
+        if (els.prepareExhibitionBtn) els.prepareExhibitionBtn.disabled = false;
+      }, 2000);
+    }
+  });
+}
+if (els.surveyResetStatsBtn) {
+  els.surveyResetStatsBtn.addEventListener("click", async () => {
+    if (!confirm("これまでのアンケート集計データをすべて 0 に初期化しますか？")) return;
+    try {
+      const res = await fetch("/api/survey/reset", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "初期化に失敗しました");
+      renderSurveyStats(data.stats, null, { showThanks: false });
+      if (avatarBC) {
+        avatarBC.postMessage({ type: "survey_updated", stats: data.stats, pickedChoice: null, openOverlay: false });
+      }
+      showToast("アンケート統計を 0 に初期化しました");
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+}
+
+/* ---------- 人格コピー作成インタビュアー ---------- */
+
+const IV_STORAGE_KEY = "mirai-voice:interview-sessions:v1";
+const ivSessionsByPersona = (() => {
+  try {
+    const raw = localStorage.getItem(IV_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+})(); // personId -> { history, uiItems, phase, chatSamples, resultText, resultVisible }
+let ivActivePersonaId = null;
+let ivSessionSeq = 0;
+let ivHistory = []; // { role: "user" | "model", text: string }
+let ivUiItems = []; // { role: "user" | "model" | "system", text: string }
+let ivPhase = "interview"; // "interview" | "roleplay"
+let ivBusy = false;
+let ivRecording = false;
+let ivMediaRecorder = null;
+let ivAudioChunks = [];
+
+function persistInterviewSessions() {
+  try {
+    localStorage.setItem(IV_STORAGE_KEY, JSON.stringify(ivSessionsByPersona));
+  } catch (_) { }
+}
+
+function deleteSavedInterviewSession(personId) {
+  if (!personId) return;
+  delete ivSessionsByPersona[personId];
+  persistInterviewSessions();
+}
+
+function getInterviewTargetDisplay() {
+  const cur = personasList.find((p) => p.id === currentPersonaId);
+  if (!cur) return "市川 拓 (たく)";
+  return cur.nickname && cur.nickname !== cur.name ? `${cur.name} (${cur.nickname})` : cur.name;
+}
+
+function updateInterviewTargetBadge() {
+  if (els.ivTargetBadge) {
+    els.ivTargetBadge.textContent = `👤 対象: ${getInterviewTargetDisplay()}`;
+  }
+  if (els.ivTurnBadge) {
+    const userTurns = ivHistory.filter((h) => h.role === "user").length;
+    els.ivTurnBadge.textContent = `回答 ${userTurns} 回`;
+  }
+}
+
+function renderInterviewMessagesFromState() {
+  if (!els.ivMessages) return;
+  const targetLabel = escapeHtml(getInterviewTargetDisplay());
+  const hasStarted = ivUiItems.length > 0;
+  els.ivMessages.innerHTML = `
+    <div class="chat-bubble chat-bubble-ai welcome-msg">
+      <p><strong>🧬 人格コピーAI インタビュアー（対象：${targetLabel}）</strong><br>
+      AIの質問に<strong>普段の話し方そのまま（タメ口・口癖そのまま）</strong>で15問ほど答えるだけで、本人そっくりの人格設定（persona.txt）を自動作成してそのまま保存できます。</p>
+      <div class="iv-start-wrap${hasStarted ? " is-hidden" : ""}">
+        <button id="iv-start-btn" class="btn-hero-wizard" type="button">▶ インタビューを開始する</button>
+      </div>
+    </div>
+  `;
+  const startBtn = els.ivMessages.querySelector("#iv-start-btn");
+  if (startBtn) {
+    els.ivStartBtn = startBtn;
+    startBtn.addEventListener("click", () => requestInterviewTurn({ action: "start" }));
+  }
+  for (const item of ivUiItems) {
+    appendInterviewBubble(item.role, item.text, { record: false });
+  }
+  els.ivMessages.scrollTop = els.ivMessages.scrollHeight;
+}
+
+function saveCurrentInterviewSession() {
+  if (!ivActivePersonaId) return;
+  ivSessionsByPersona[ivActivePersonaId] = {
+    history: ivHistory.slice(),
+    uiItems: ivUiItems.slice(),
+    phase: ivPhase,
+    chatSamples: els.ivChatSamples ? els.ivChatSamples.value : "",
+    resultText: els.ivResultTextarea ? els.ivResultTextarea.value : "",
+    resultVisible: Boolean(els.ivResultBox && !els.ivResultBox.classList.contains("is-hidden")),
+  };
+  persistInterviewSessions();
+}
+
+function syncInterviewPersonaContext(nextPersonaId) {
+  const nextId = nextPersonaId || "taku";
+  if (nextId === ivActivePersonaId) {
+    updateInterviewTargetBadge();
+    return;
+  }
+  if (ivActivePersonaId) {
+    saveCurrentInterviewSession();
+  }
+  ivActivePersonaId = nextId;
+  ivSessionSeq += 1;
+  setInterviewBusy(false);
+
+  const saved = ivSessionsByPersona[nextId];
+  if (saved) {
+    ivHistory = (saved.history || []).slice();
+    ivUiItems = (saved.uiItems || []).slice();
+    ivPhase = saved.phase || "interview";
+    if (els.ivChatSamples) els.ivChatSamples.value = saved.chatSamples || "";
+    if (els.ivResultTextarea) els.ivResultTextarea.value = saved.resultText || "";
+    if (els.ivResultChars) els.ivResultChars.textContent = `${(saved.resultText || "").length} 文字`;
+    if (els.ivResultBox) els.ivResultBox.classList.toggle("is-hidden", !saved.resultVisible);
+  } else {
+    ivHistory = [];
+    ivUiItems = [];
+    ivPhase = "interview";
+    if (els.ivChatSamples) els.ivChatSamples.value = "";
+    if (els.ivResultTextarea) els.ivResultTextarea.value = "";
+    if (els.ivResultChars) els.ivResultChars.textContent = "0 文字";
+    if (els.ivResultBox) els.ivResultBox.classList.add("is-hidden");
+  }
+  if (els.ivSaveStatus) els.ivSaveStatus.textContent = "";
+  if (els.ivInput) els.ivInput.value = "";
+  setInterviewPhase(ivPhase, { triggerGreeting: false });
+  renderInterviewMessagesFromState();
+  updateInterviewTargetBadge();
+}
+
+function setInterviewPhase(nextPhase, { triggerGreeting = false } = {}) {
+  ivPhase = nextPhase === "roleplay" ? "roleplay" : "interview";
+  if (els.ivPhaseInterviewBtn) els.ivPhaseInterviewBtn.classList.toggle("is-active", ivPhase === "interview");
+  if (els.ivPhaseRoleplayBtn) els.ivPhaseRoleplayBtn.classList.toggle("is-active", ivPhase === "roleplay");
+  if (els.ivInput) {
+    els.ivInput.placeholder =
+      ivPhase === "roleplay"
+        ? "本人になりきったAIとテスト会話＆ダメ出し（例：もっと雑に返して）..."
+        : "普段の話し方そのまま回答を入力、または🎤で話す... (Enterで送信)";
+  }
+  if (triggerGreeting && !ivBusy) {
+    appendInterviewBubble("system", ivPhase === "roleplay"
+      ? "🎭 なりきりテストに切り替えました！普段通りに話しかけて違和感があればダメ出ししてください。"
+      : "🎤 インタビューモードに戻りました。続けて質問に答えてください。");
+    if (ivPhase === "roleplay") {
+      requestInterviewTurn({ action: "start" });
+    }
+  }
+}
+
+function appendInterviewBubble(role, text, { record = true } = {}) {
+  if (!els.ivMessages) return null;
+  const startWrap = els.ivMessages.querySelector(".iv-start-wrap");
+  if (startWrap) startWrap.classList.add("is-hidden");
+  if (record) {
+    ivUiItems.push({ role, text });
+  }
+  const div = document.createElement("div");
+  if (role === "user") {
+    div.className = "chat-bubble chat-bubble-user";
+  } else if (role === "system") {
+    div.className = "chat-bubble chat-bubble-ending";
+  } else {
+    div.className = "chat-bubble chat-bubble-ai";
+  }
+  const p = document.createElement("p");
+  p.style.whiteSpace = "pre-wrap";
+  p.textContent = text;
+  div.appendChild(p);
+  els.ivMessages.appendChild(div);
+  els.ivMessages.scrollTop = els.ivMessages.scrollHeight;
+  return div;
+}
+
+function setInterviewBusy(busy) {
+  ivBusy = busy;
+  if (els.ivSendBtn) {
+    els.ivSendBtn.disabled = busy;
+    els.ivSendBtn.classList.toggle("is-loading", busy);
+  }
+  if (els.ivStartBtn) els.ivStartBtn.disabled = busy;
+}
+
+async function safeJsonResponse(res) {
+  const ct = (res.headers.get("content-type") || "").toLowerCase();
+  const rawText = await res.text();
+  if (ct.includes("application/json")) {
+    try {
+      return JSON.parse(rawText);
+    } catch (_) { }
+  }
+  try {
+    return JSON.parse(rawText);
+  } catch (_) {
+    if (res.status === 404) {
+      throw new Error("サーバー側が更新されていません（HTTP 404）。app.py を一度停止して再起動してください。");
+    }
+    throw new Error(`サーバーから予期しない応答が返りました（HTTP ${res.status}）。app.py の再起動またはログを確認してください。`);
+  }
+}
+
+async function requestInterviewTurn({ message = "", action = "" } = {}) {
+  if (ivBusy) return;
+  const trimmed = String(message || "").trim();
+  if (!action && !trimmed) return;
+
+  const mySeq = ivSessionSeq;
+  const myPersonaId = currentPersonaId;
+
+  if (trimmed) {
+    appendInterviewBubble("user", trimmed);
+    if (els.ivInput) els.ivInput.value = "";
+  }
+
+  setInterviewBusy(true);
+  const thinkingBubble = appendInterviewBubble(
+    "model",
+    ivPhase === "roleplay" ? "🎭 なりきり中..." : "⏳ 次の質問を考えています...",
+    { record: false }
+  );
+
+  const llmProvider = els.llmProviderSelect ? els.llmProviderSelect.value : "gemini";
+  const llmModel = els.localModelSelect ? els.localModelSelect.value : "";
+  const chatSamples = els.ivChatSamples ? els.ivChatSamples.value.trim() : "";
+
+  try {
+    const res = await fetch("/api/persona/interview/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        history: ivHistory,
+        message: trimmed,
+        action,
+        phase: ivPhase,
+        llm_provider: llmProvider,
+        llm_model: llmModel,
+        target_name: getInterviewTargetDisplay(),
+        chat_samples: chatSamples,
+      }),
+    });
+    const data = await safeJsonResponse(res);
+    if (!res.ok) throw new Error(data.error || "インタビュー応答の取得に失敗しました");
+    if (mySeq !== ivSessionSeq || myPersonaId !== currentPersonaId) return;
+
+    if (trimmed) {
+      ivHistory.push({ role: "user", text: trimmed });
+    }
+    ivHistory.push({ role: "model", text: data.reply });
+    ivUiItems.push({ role: "model", text: data.reply });
+
+    if (thinkingBubble) {
+      const p = thinkingBubble.querySelector("p");
+      if (p) p.textContent = data.reply;
+    } else {
+      appendInterviewBubble("model", data.reply, { record: false });
+    }
+    if (els.ivMessages) els.ivMessages.scrollTop = els.ivMessages.scrollHeight;
+    saveCurrentInterviewSession();
+    updateInterviewTargetBadge();
+  } catch (err) {
+    if (mySeq === ivSessionSeq) {
+      if (thinkingBubble) thinkingBubble.remove();
+      showToast(err.message || "インタビュー中にエラーが発生しました");
+    }
+  } finally {
+    if (mySeq === ivSessionSeq) {
+      setInterviewBusy(false);
+      if (els.ivInput) els.ivInput.focus();
+    }
+  }
+}
+
+async function compileInterviewPersona() {
+  const chatSamples = els.ivChatSamples ? els.ivChatSamples.value.trim() : "";
+  if (ivHistory.length === 0 && !chatSamples) {
+    showToast("先にインタビューでいくつか会話するか、参考チャット発言を貼り付けてください");
+    return;
+  }
+  if (!els.ivCompileBtn) return;
+  els.ivCompileBtn.disabled = true;
+  const origLabel = els.ivCompileBtn.textContent;
+  els.ivCompileBtn.textContent = "⏳ 人格設定を生成中...";
+
+  const llmProvider = els.llmProviderSelect ? els.llmProviderSelect.value : "gemini";
+  const llmModel = els.localModelSelect ? els.localModelSelect.value : "";
+
+  try {
+    const res = await fetch("/api/persona/interview/compile", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        history: ivHistory,
+        chat_samples: chatSamples,
+        target_name: getInterviewTargetDisplay(),
+        person_id: currentPersonaId,
+        llm_provider: llmProvider,
+        llm_model: llmModel,
+        auto_save: false,
+      }),
+    });
+    const data = await safeJsonResponse(res);
+    if (!res.ok) throw new Error(data.error || "人格設定の生成に失敗しました");
+
+    if (els.ivResultTextarea) els.ivResultTextarea.value = data.persona_text || "";
+    if (els.ivResultChars) els.ivResultChars.textContent = `${(data.persona_text || "").length} 文字`;
+    if (els.ivSaveStatus) els.ivSaveStatus.textContent = "";
+    if (els.ivResultBox) {
+      els.ivResultBox.classList.remove("is-hidden");
+      els.ivResultBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+    saveCurrentInterviewSession();
+    showToast("✨ 人格設定を生成しました！内容を確認して保存してください");
+  } catch (err) {
+    showToast(err.message || "生成に失敗しました");
+  } finally {
+    els.ivCompileBtn.disabled = false;
+    els.ivCompileBtn.textContent = origLabel;
+  }
+}
+
+async function saveCompiledInterviewPersona() {
+  const content = els.ivResultTextarea ? els.ivResultTextarea.value.trim() : "";
+  if (!content) {
+    showToast("保存する人格設定が空です");
+    return;
+  }
+  if (els.ivSaveBtn) els.ivSaveBtn.disabled = true;
+  if (els.ivSaveStatus) els.ivSaveStatus.textContent = "保存中...";
+  try {
+    const res = await fetch(`/api/personas/${encodeURIComponent(currentPersonaId)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content }),
+    });
+    const data = await safeJsonResponse(res);
+    if (!res.ok) throw new Error(data.error || "保存に失敗しました");
+    if (els.personaTextarea) els.personaTextarea.value = content;
+    if (els.ivSaveStatus) els.ivSaveStatus.textContent = `✓ 「${getInterviewTargetDisplay()}」へ保存・反映しました！`;
+    showToast(`💾 「${getInterviewTargetDisplay()}」の人格設定を更新しました！AI対話タブですぐ試せます`);
+  } catch (err) {
+    if (els.ivSaveStatus) els.ivSaveStatus.textContent = `❌ ${err.message}`;
+    showToast(err.message);
+  } finally {
+    if (els.ivSaveBtn) els.ivSaveBtn.disabled = false;
+  }
+}
+
+function resetInterviewSession() {
+  ivSessionSeq += 1;
+  setInterviewBusy(false);
+  ivHistory = [];
+  ivUiItems = [];
+  ivPhase = "interview";
+  deleteSavedInterviewSession(currentPersonaId);
+  setInterviewPhase("interview", { triggerGreeting: false });
+  if (els.ivResultBox) els.ivResultBox.classList.add("is-hidden");
+  if (els.ivResultTextarea) els.ivResultTextarea.value = "";
+  if (els.ivResultChars) els.ivResultChars.textContent = "0 文字";
+  if (els.ivSaveStatus) els.ivSaveStatus.textContent = "";
+  if (els.ivChatSamples) els.ivChatSamples.value = "";
+  renderInterviewMessagesFromState();
+  updateInterviewTargetBadge();
+  showToast(`🔄 「${getInterviewTargetDisplay()}」のインタビューをリセットしました`);
+}
+
+async function toggleInterviewMic() {
+  if (ivRecording) {
+    if (ivMediaRecorder && ivMediaRecorder.state === "recording") {
+      ivMediaRecorder.stop();
+    }
+    return;
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    showToast("このブラウザはマイク入力に対応していません");
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    ivAudioChunks = [];
+    ivMediaRecorder = new MediaRecorder(stream);
+    ivRecording = true;
+    if (els.ivMicBtn) {
+      els.ivMicBtn.classList.add("is-recording");
+      els.ivMicBtn.textContent = "⏹️";
+    }
+    ivMediaRecorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) ivAudioChunks.push(ev.data);
+    };
+    ivMediaRecorder.onstop = async () => {
+      ivRecording = false;
+      stream.getTracks().forEach((t) => t.stop());
+      if (els.ivMicBtn) {
+        els.ivMicBtn.classList.remove("is-recording");
+        els.ivMicBtn.classList.add("is-transcribing");
+        els.ivMicBtn.textContent = "⏳";
+      }
+      try {
+        const blob = new Blob(ivAudioChunks, { type: "audio/webm" });
+        const fd = new FormData();
+        fd.append("audio", blob, "interview.webm");
+        const res = await fetch("/api/stt", { method: "POST", body: fd });
+        const data = await res.json();
+        const txt = (data.text || "").trim();
+        if (res.ok && txt && els.ivInput) {
+          els.ivInput.value = els.ivInput.value ? `${els.ivInput.value} ${txt}` : txt;
+          els.ivInput.focus();
+        }
+      } catch (e) {
+        showToast("音声の文字起こしに失敗しました");
+      } finally {
+        if (els.ivMicBtn) {
+          els.ivMicBtn.classList.remove("is-transcribing");
+          els.ivMicBtn.textContent = "🎤";
+        }
+      }
+    };
+    ivMediaRecorder.start();
+  } catch (err) {
+    ivRecording = false;
+    showToast("マイクへのアクセスが許可されていません");
+  }
+}
+
+if (els.ivStartBtn) {
+  els.ivStartBtn.addEventListener("click", () => requestInterviewTurn({ action: "start" }));
+}
+if (els.ivSendBtn) {
+  els.ivSendBtn.addEventListener("click", () => {
+    if (els.ivInput) requestInterviewTurn({ message: els.ivInput.value });
+  });
+}
+if (els.ivInput) {
+  els.ivInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      if (!ivBusy) requestInterviewTurn({ message: els.ivInput.value });
+    }
+  });
+}
+if (els.ivMicBtn) {
+  els.ivMicBtn.addEventListener("click", toggleInterviewMic);
+}
+if (els.ivPhaseInterviewBtn) {
+  els.ivPhaseInterviewBtn.addEventListener("click", () => {
+    if (ivPhase !== "interview") setInterviewPhase("interview", { triggerGreeting: true });
+  });
+}
+if (els.ivPhaseRoleplayBtn) {
+  els.ivPhaseRoleplayBtn.addEventListener("click", () => {
+    if (ivPhase !== "roleplay") setInterviewPhase("roleplay", { triggerGreeting: true });
+  });
+}
+if (els.ivResetBtn) {
+  els.ivResetBtn.addEventListener("click", resetInterviewSession);
+}
+if (els.ivCompileBtn) {
+  els.ivCompileBtn.addEventListener("click", compileInterviewPersona);
+}
+if (els.ivSaveBtn) {
+  els.ivSaveBtn.addEventListener("click", saveCompiledInterviewPersona);
+}
+if (els.ivCopyBtn) {
+  els.ivCopyBtn.addEventListener("click", () => {
+    const txt = els.ivResultTextarea ? els.ivResultTextarea.value : "";
+    if (!txt) return;
+    navigator.clipboard.writeText(txt).then(() => showToast("📋 人格設定をクリップボードにコピーしました！"));
+  });
+}
+if (els.ivResultTextarea) {
+  els.ivResultTextarea.addEventListener("input", () => {
+    if (els.ivResultChars) els.ivResultChars.textContent = `${els.ivResultTextarea.value.length} 文字`;
+    saveCurrentInterviewSession();
+  });
+}
+if (els.ivChatSamples) {
+  els.ivChatSamples.addEventListener("input", () => {
+    saveCurrentInterviewSession();
+  });
+}
+if (els.openInterviewFromPersonaBtn) {
+  els.openInterviewFromPersonaBtn.addEventListener("click", () => {
+    if (els.dialog) els.dialog.close();
+    if (els.tabInterview && els.panelInterview) {
+      switchTab(els.tabInterview, els.panelInterview);
+      updateInterviewTargetBadge();
+    }
+  });
+}
+
 /* ---------- 初期化 ---------- */
 
 updateSpeed();
@@ -3111,5 +3936,8 @@ loadConfig();
 loadLlmStatus();
 loadAvatarSources().then(() => loadVoices());
 loadPersonas();
-loadLineStatus();
+updateNoiseGateUi();
+updatePttUi();
+updateExhibitionBarUI();
+fetchSurveyStats();
 els.chatInput.focus();

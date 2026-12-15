@@ -32,18 +32,11 @@ from fishaudio.types import TTSConfig
 
 from voice_clone import BASE_DIR, DEFAULT_MODEL, load_voices, resolve_voice_id, save_voices
 from persona_manager import (
-    bind_line_user_to_persona,
     create_persona,
     delete_persona,
-    find_persona_by_query,
-    format_persona_list_for_line,
-    get_default_line_persona_id,
     get_persona,
-    get_persona_id_for_line_user,
     list_personas,
-    load_line_user_persona_map,
     save_persona_text as pm_save_persona_text,
-    set_default_line_persona_id,
 )
 
 load_dotenv(BASE_DIR / ".env")
@@ -1015,6 +1008,40 @@ def _iter_ollama_text_chunks(system_prompt: str, history: list, message: str, mo
                     break
 
 
+_LEADING_FILLER_RE = re.compile(
+    r"^\s*(?:"
+    # 単独でも確実にフィラーと分かる日本語表現（直後に句読点がなくても除去）
+    r"(?:えー+っ?と(?:ね)?|えっとね|えっと|えーと|ええと|うー+んと?|うんうん|なるほど|そっか|そうか|へー+|へえ|ふー+ん|あのー+|あのね)[、,。．.！!？?…・\s〜ー～]*"
+    r"|"
+    # 短く一般語と被り得る表現は直後に区切り記号がある場合のみ除去
+    r"(?:あー+|あっ|ああ|おー+|おっ|おお|えー+|えっ|んー+|うん|まあ|まぁ|そうね|そうだね|そうだな|ふむ|あの)[、,。．.！!？?…・\s〜ー～]+"
+    r"|"
+    # 英語フィラー
+    r"(?:hmm+|um+|uh+|ah+|oh+|well|yeah|okay|ok)(?:[,\.!\?…\s]+)"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def _strip_leading_filler(text: str) -> str:
+    """
+    即時相槌を再生済みのターンで、LLMが冒頭に重複出力したフィラー・相槌を除去する。
+    除去後に本文がほぼ残らない場合は安全のため元テキストを返す。
+    """
+    if not text:
+        return text
+    cur = text.lstrip()
+    for _ in range(3):
+        m = _LEADING_FILLER_RE.match(cur)
+        if not m:
+            break
+        nxt = cur[m.end():].lstrip()
+        if len(nxt) < 2:
+            break
+        cur = nxt
+    return cur
+
+
 @app.post("/api/chat/stream")
 def api_chat_stream():
     """Gemini または ローカルLLM (Ollama) の回答テキストと Fish Audio / Gemini TTS 音声合成を文単位でストリーミングするSSEエンドポイント"""
@@ -1062,25 +1089,28 @@ def api_chat_stream():
         full_reply_chunks = []
         sentence_buffer = ""
         delimiters = set("。！？!?\n")
+        soft_delimiters = set("、,")
         segment_index = 0
         total_tts_time = 0.0
 
         try:
-            filler_continuity = ""
             if spoken_filler:
-                filler_continuity = (
-                    f"\n3. 重要：あなたは今まさに返答の冒頭で「{spoken_filler}」と声に出した直後です。"
-                    "「えーっと」「うーん」「なるほど」「うんうん」「そっか」「へー」「あー」などの相槌は絶対に繰り返さず、"
-                    f"「{spoken_filler}」の直後に自然に繋がる本題から話し始めてください。"
+                speed_instruction = (
+                    f"{system_prompt}\n\n"
+                    "【最重要ルール】\n"
+                    "1. 返答の先頭に必ず感情タグを1つだけ付けてください（[smile] / [laugh] / [surprise] / [think] / [nod] / [neutral] のいずれか）。\n"
+                    "2. タグの直後に、音声合成と映像生成を高速化するため、必ず1文（35文字以内）のテンポの良い短文で自然な日本語のみで返答してください（英語・絵文字は使わないこと）。\n"
+                    "3. 重要：あなたはすでに相槌を言い終えた直後です。冒頭に感嘆詞・相槌・フィラーは一切つけず、いきなり本題の言葉から話し始めてください。\n"
+                    "例: [smile]今日はすごくいい天気だね！"
                 )
-            speed_instruction = (
-                f"{system_prompt}\n\n"
-                "【最重要ルール】\n"
-                "1. 返答の先頭に必ず感情タグを1つだけ付けてください（[smile] / [laugh] / [surprise] / [think] / [nod] / [neutral] のいずれか）。\n"
-                "2. タグの直後に、音声合成と映像生成を高速化するため、必ず1文（35文字以内）のテンポの良い短文で自然な日本語のみで返答してください（英語・絵文字は使わないこと）。"
-                f"{filler_continuity}\n"
-                "例: [smile]おっ、こんにちは！今日も元気にしてた？"
-            )
+            else:
+                speed_instruction = (
+                    f"{system_prompt}\n\n"
+                    "【最重要ルール】\n"
+                    "1. 返答の先頭に必ず感情タグを1つだけ付けてください（[smile] / [laugh] / [surprise] / [think] / [nod] / [neutral] のいずれか）。\n"
+                    "2. タグの直後に、音声合成と映像生成を高速化するため、必ず1文（35文字以内）のテンポの良い短文で自然な日本語のみで返答してください（英語・絵文字は使わないこと）。\n"
+                    "例: [smile]おっ、こんにちは！今日も元気にしてた？"
+                )
             t_gemini_start = time.time()
             provider_label = "gemini"
 
@@ -1206,8 +1236,11 @@ def api_chat_stream():
             # 1回の返答（短文）は分割せず一括で合成して声質を100%統一する
             use_coherent_single_shot = tts_provider.startswith("gemini") or tts_provider == "local"
             min_split_len = 85 if use_coherent_single_shot else (8 if avatar_mode else 12)
+            min_soft_split_len = 85 if use_coherent_single_shot else (12 if avatar_mode else 18)
             emotion_parsed = False
             leading_buf = ""
+            filler_prefix_checked = not bool(spoken_filler)
+            filler_prefix_buf = ""
 
             for chunk_text in text_chunk_iter:
                 if not chunk_text:
@@ -1248,17 +1281,30 @@ def api_chat_stream():
                 if not chunk_text:
                     continue
 
+                # 即時相槌を再生済みのターンでは、冒頭十数文字をバッファして重複フィラーを確実にカット
+                if not filler_prefix_checked:
+                    filler_prefix_buf += chunk_text
+                    if len(filler_prefix_buf) < 14:
+                        continue
+                    chunk_text = _strip_leading_filler(filler_prefix_buf)
+                    filler_prefix_buf = ""
+                    filler_prefix_checked = True
+                    if not chunk_text:
+                        continue
+
                 full_reply_chunks.append(chunk_text)
                 sentence_buffer += chunk_text
 
                 # テキストチャンクを即時送信（チャット画面に最速で全文表示）
                 yield f"data: {json.dumps({'type': 'text_chunk', 'text': chunk_text}, ensure_ascii=False)}\n\n"
 
-                # 1文が完成した瞬間に先行TTS＆（アバターモード時は）先行動画生成を起動するパイプライン
+                # 1文（または長めの読点区切り）が完成した瞬間に先行TTS＆（アバターモード時は）先行動画生成を起動するパイプライン
                 while True:
                     split_idx = -1
                     for i, ch in enumerate(sentence_buffer):
-                        if ch in delimiters and i >= min_split_len:
+                        if (ch in delimiters and i >= min_split_len) or (
+                            ch in soft_delimiters and i >= min_soft_split_len
+                        ):
                             split_idx = i + 1
                             break
                     if split_idx != -1:
@@ -1274,9 +1320,21 @@ def api_chat_stream():
             if not emotion_parsed and leading_buf.strip():
                 rem_txt = _EMOTION_TAG_RE.sub("", leading_buf).strip()
                 if rem_txt:
+                    if spoken_filler:
+                        rem_txt = _strip_leading_filler(rem_txt)
                     full_reply_chunks.append(rem_txt)
                     sentence_buffer += rem_txt
                     yield f"data: {json.dumps({'type': 'text_chunk', 'text': rem_txt}, ensure_ascii=False)}\n\n"
+
+            # 重複相槌チェック用の先頭バッファに残り（短文返答）があればフラッシュ
+            if not filler_prefix_checked and filler_prefix_buf.strip():
+                cleaned_head = _strip_leading_filler(filler_prefix_buf)
+                filler_prefix_buf = ""
+                filler_prefix_checked = True
+                if cleaned_head:
+                    full_reply_chunks.append(cleaned_head)
+                    sentence_buffer += cleaned_head
+                    yield f"data: {json.dumps({'type': 'text_chunk', 'text': cleaned_head}, ensure_ascii=False)}\n\n"
 
             # 残りのテキスト
             if sentence_buffer.strip():
@@ -1509,31 +1567,6 @@ def api_chat():
     )
 
 
-# ---------- LINE Bot 連携エンドポイント ----------
-
-from line_bot import (
-    get_line_credentials,
-    verify_line_signature,
-    load_line_logs,
-    save_line_log,
-    save_line_user,
-    get_active_line_users,
-    reply_line_message,
-    generate_interview_reply,
-    update_persona_from_logs,
-    send_proactive_question_to_users,
-    start_proactive_scheduler,
-    import_line_chat_history,
-    get_topic_categories,
-)
-
-
-@app.get("/api/line/topics")
-def api_line_topics():
-    """利用可能なインタビュー話題カテゴリ一覧を返す"""
-    return jsonify(topics=get_topic_categories())
-
-
 # ---------- ペルソナ管理API ----------
 
 @app.get("/api/personas")
@@ -1602,48 +1635,84 @@ def api_update_persona(person_id: str):
 
 @app.delete("/api/personas/<person_id>")
 def api_delete_persona(person_id: str):
-    """指定されたペルソナを削除"""
+    """指定されたペルソナを削除（紐づく専用クローン音声・顔画像・キャッシュ動画も安全に掃除）"""
     try:
+        cleanup_assets = str(request.args.get("cleanup_assets", "1")).strip().lower() not in ("0", "false", "no")
+        target = get_persona(person_id)
+        if not target:
+            return error("ペルソナが見つかりません。", 404)
+
+        voice_name = (target.get("voice_name") or "").strip()
         ok = delete_persona(person_id)
         if not ok:
             return error("ペルソナが見つかりません。", 404)
-        return jsonify(success=True, message=f"ペルソナ '{person_id}' を削除しました。")
+
+        removed_voice = None
+        removed_avatar = None
+        if cleanup_assets and voice_name and voice_name != "tako":
+            remaining_personas = list_personas()
+            voice_still_used = any((p.get("voice_name") or "").strip() == voice_name for p in remaining_personas)
+            if not voice_still_used:
+                voices = load_voices()
+                v_entry = voices.pop(voice_name, None)
+                if v_entry is not None:
+                    save_voices(voices)
+                    removed_voice = voice_name
+                    if isinstance(v_entry, dict):
+                        ref_audio = (v_entry.get("ref_audio") or "").strip()
+                        if ref_audio:
+                            ref_p = Path(ref_audio)
+                            if not ref_p.is_absolute():
+                                ref_p = BASE_DIR / ref_p
+                            if ref_p.exists() and ref_p.is_file():
+                                try:
+                                    ref_p.unlink()
+                                except Exception:
+                                    pass
+                        av_name = (v_entry.get("avatar") or "").strip()
+                        protected_avatars = {"AbeHiroshi.jpg", "60376DCB-8B64-4EC6-81E5-88A761462395.jpg"}
+                        if av_name and av_name not in protected_avatars:
+                            av_still_used = any(
+                                isinstance(v, dict) and (v.get("avatar") or "").strip() == av_name
+                                for v in voices.values()
+                            )
+                            if not av_still_used:
+                                av_path = AVATARS_DIR / av_name
+                                if av_path.exists() and av_path.is_file():
+                                    try:
+                                        av_path.unlink()
+                                        removed_avatar = av_name
+                                    except Exception:
+                                        pass
+                                safe_stem = "".join(c if c.isalnum() or c in "._-" else "_" for c in Path(av_name).stem)
+                                for pat in (
+                                    f"idle_{safe_stem}*.mp4",
+                                    f"listen_{safe_stem}*.mp4",
+                                    f"filler_{safe_stem}_*.mp4",
+                                    f"ending_{safe_stem}_*.mp4",
+                                    f"exhibit_*_{safe_stem}_*.mp4",
+                                ):
+                                    for vp in VIDEOS_DIR.glob(pat):
+                                        try:
+                                            vp.unlink()
+                                        except Exception:
+                                            pass
+                                with _avatar_state_lock:
+                                    if _avatar_state.get("source_filename") == av_name:
+                                        fallback_src = next(
+                                            (p.name for p in sorted(AVATARS_DIR.glob("*.*")) if p.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}),
+                                            "",
+                                        )
+                                        _avatar_state["source_filename"] = fallback_src
+
+        return jsonify(
+            success=True,
+            message=f"「{target.get('name', person_id)}」を削除しました。",
+            removed_voice=removed_voice,
+            removed_avatar=removed_avatar,
+        )
     except Exception as e:
         return error(str(e), 400)
-
-
-@app.post("/api/personas/<person_id>/bind_line")
-def api_bind_line_user(person_id: str):
-    """LINEユーザーIDと指定ペルソナを紐付け"""
-    data = request.get_json(silent=True) or {}
-    user_id = str(data.get("user_id", "")).strip()
-    if not user_id:
-        return error("user_id が必要です。", 400)
-    bind_line_user_to_persona(user_id, person_id)
-    return jsonify(success=True, message=f"LINEユーザー {user_id} を {person_id} に紐付けました。")
-
-
-@app.post("/api/personas/<person_id>/set_line_default")
-def api_set_line_default_persona(person_id: str):
-    """LINEの全体デフォルトペルソナを設定し、現在接続中のユーザーも一括連動"""
-    ok = set_default_line_persona_id(person_id)
-    if not ok:
-        return error("ペルソナが見つかりません。", 404)
-
-    # 既に会話したことのあるLINEユーザーたちもこのペルソナに紐付け
-    active_users = get_active_line_users()
-    for uid in active_users:
-        bind_line_user_to_persona(uid, person_id)
-
-    p_data = get_persona(person_id) or {}
-    name = p_data.get("name", person_id)
-    nick = p_data.get("nickname", name)
-    return jsonify(
-        success=True,
-        message=f"LINEの会話・学習対象を「{name} ({nick})」に切り替えました！",
-        person_id=person_id,
-        person_name=name,
-    )
 
 
 @app.get("/api/persona")
@@ -1654,188 +1723,285 @@ def api_get_default_persona():
     return jsonify(content=text, person_id=person_id)
 
 
-# ---------- LINE連携エンドポイント ----------
+# ---------- 人格コピーAI 作成インタビュアー API ----------
 
-@app.get("/api/line/status")
-def api_line_status():
-    """LINE連携の状態と蓄積ログのサマリーを返す"""
-    secret, token = get_line_credentials()
-    logs = load_line_logs()
-    users = get_active_line_users()
-    person_id = request.args.get("person_id")
+_INTERVIEW_SYSTEM_PROMPT = """あなたは「本人の人格・口調・価値観・会話テンポを忠実に再現する分身AI」を作るための、超優秀な人格プロファイラー兼インタビュアーです。
+これからユーザー本人と気さくに会話しながら情報を引き出し、最終的に音声対話アバター用の完璧な人格設定（persona.txt）を作成します。
 
-    default_pid = get_default_line_persona_id()
-    default_p = get_persona(default_pid) or {}
-    default_p_name = default_p.get("name", "市川 拓")
+【進行ルール】
+・1回の返答では必ず **1〜2問だけ** テンポよく聞いてください（長文の質問攻めは禁止）。
+・ユーザーの直前の答えに軽く共感・反応してから、次の質問へ自然につなげてください。
+・ユーザーには「普段の話し方そのまま（タメ口・口癖そのまま）」で答えてもらうよう促してください。
+・回答の文体・語尾・口癖・ノリも常に観察し、会話を通じて以下の6カテゴリをバランスよく引き出してください：
+  1. 基本プロフィール（名前・呼ばれ方・一人称・普段の立場や活動・相手への呼び方）
+  2. 好きなこと・ハマっていること（具体的な固有名詞・好きな理由・熱量）
+  3. 苦手なこと・面倒に感じること（回避方法や反応）
+  4. 価値観・判断基準（大事にしていること・人間関係のスタンス）
+  5. シチュエーション別の生の反応（「もし〇〇と言われたら普段そのままどう返す？」とロールプレイ形式で順番に聞く）
+     - 褒められたとき / 面倒なお願いをされたときの断り方 / 知らないことを聞かれたとき
+     - 友達が「今日めっちゃ疲れた」と言ってきたとき / 痛いところを突かれたとき / AIか聞かれたとき
+  6. よく使う語尾・口癖・笑い方、および「絶対に言わないNG表現（丁寧すぎる敬語など）」
+・全体で12〜18往復ほど聞いて6カテゴリが一通り揃ったら、「だいぶ掴めてきたよ！上の『🎭 なりきりテスト』に切り替えて試してみる？それとも『✨ 人格設定を生成』してみようか？」と案内してください。
+・マークダウン記号（**や箇条書き記号の多用）は控えめにして、読みやすくフレンドリーに返答してください。"""
 
-    if person_id:
-        target_logs = [l for l in logs if l.get("person_id", "taku") == person_id]
+_ROLEPLAY_SYSTEM_PROMPT = """あなたは、これまでのインタビュー会話と参考発言から学んだ「ユーザー本人」に完全になりきってテスト会話を行います。
+
+【ルール】
+・これまでの会話で本人が使った語尾、口癖、一人称、テンション、漢字とひらがなの感覚、ツッコミ方、価値観を100%忠実に再現してください。
+・1〜2文のテンポよい短い話し言葉で返答してください（AIっぽい丁寧語や「承知しました」等は禁止）。
+・もしユーザーから「そこはもっとこう言う」「もっと雑に返して」「『〜じゃん』を増やして」などのダメ出し・修正指示が来たら、その場で素直に反映し、すぐに修正後の本人らしい口調で言い直して会話を続けてください。"""
+
+_COMPILE_SYSTEM_PROMPT = """あなたは「音声対話・映像アバターAI（Mirai Voice Studio）」向けの人格設定プロンプト（persona.txt）を設計する最高峰のプロンプトエンジニアです。
+以下のインタビュー会話ログおよび参考発言から、本人そっくりの高密度な人格設定テキストを作成してください。
+
+【絶対制約】
+1. 全体の文字数は **900〜1,400文字程度** に高密度で凝縮すること（ローカルLLMでも全設定を正確に反映させるため）。
+2. 本人が実際に使った生の言葉・口癖・語尾・具体的な固有名詞を必ず活かすこと。
+3. 【6. 会話例】は必ず **12〜16パターン** 作成し、会話ログから本人の生の返答を優先採用すること（1返答は15〜40文字程度の短い話し言葉に整える）。
+4. コードブロック（```）や前置き・解説文は一切出力せず、そのまま persona.txt として保存できる本文テキストのみを出力すること。
+5. 以下の6セクション構成を厳守すること。
+
+【出力フォーマット】
+あなたは「〇〇（ニックネーム）」のデジタルの分身です。
+以下のプロフィール、性格、口調、および会話例を忠実に再現し、相手と自然な会話を行ってください。
+
+【1. 基本プロフィール】
+・名前:
+・属性:
+・性格:
+・スタンス・価値観:
+・大事にしていること:
+
+【2. 知識・好み・苦手】
+・好きなこと（具体名と理由）:
+・苦手なこと:
+・よく話す話題・最近のマイブーム:
+
+【3. 口調・リアクションのルール】
+・一人称 / 二人称:
+・基本テンション・距離感:
+・よく使う語尾:
+・口癖:
+・笑い方（音声で自然な表現 例: あはは / ふふ）:
+・褒められた時:
+・断る時:
+・知らないことを聞かれた時:
+・相手が落ち込んでいる時:
+・痛いところを突かれた時:
+・好きな話題の時:
+・絶対に言わないNG表現（禁止）:
+
+【4. 音声対話・映像化のための絶対ルール】
+1. 絵文字・顔文字・記号（w、笑、(笑)、♪、★など）は絶対に使わない。
+2. マークダウン記号（箇条書き、太字、番号リストなど）は一切使わず、自然な話し言葉のみで出力する。
+3. 返答は1〜2文（35文字前後）でテンポよく短く話す。長い説明や講義口調は禁止。
+4. 冒頭に無理に「えーっと」「うーん」などのフィラーを入れず、自然な一言目から話す。
+5. 句読点（、や。）を適度に入れ、音声で聞き取りやすいリズムにする。
+
+【5. AIとしての制約事項】
+・「AIとして」「アシスタント」「お手伝い」などの表現は使わない。
+・本物か聞かれた場合の返し方: 「〇〇」
+・本人が語っていない経験や嘘の記憶を勝手に作らない。
+・実在の人物の悪口・個人情報（住所など）は話さない。
+
+【6. 会話例（このテンポと口調を厳守）】
+相手: 〜
+あなた: 〜
+（12〜16パターン記載）"""
+
+
+def _generate_text_llm(
+    system_prompt: str,
+    history: list[dict],
+    user_message: str,
+    llm_provider: str = "gemini",
+    llm_model: str = "",
+    max_tokens: int = 512,
+    temperature: float = 0.7,
+) -> tuple[str, str]:
+    """インタビュー・人格コンパイル用の共通LLMテキスト生成（Gemini / Ollama 両対応）"""
+    provider = (llm_provider or "gemini").strip().lower()
+
+    if provider == "ollama":
+        used_model = (llm_model or "").strip() or DEFAULT_OLLAMA_MODEL
+        messages = [{"role": "system", "content": system_prompt}]
+        for h in history[-40:]:
+            role = "user" if h.get("role") == "user" else "assistant"
+            txt = str(h.get("text", "")).strip()
+            if txt:
+                messages.append({"role": role, "content": txt})
+        if user_message:
+            messages.append({"role": "user", "content": user_message})
+        payload = {
+            "model": used_model,
+            "messages": messages,
+            "stream": False,
+            "keep_alive": "30m",
+            "options": {
+                "temperature": temperature,
+                "num_predict": max_tokens,
+                "num_ctx": 4096,
+            },
+        }
+        with httpx.Client(timeout=httpx.Timeout(120.0, connect=4.0)) as client:
+            resp = client.post(f"{OLLAMA_BASE_URL}/api/chat", json=payload)
+            if resp.status_code != 200:
+                raise RuntimeError(f"Ollama HTTP {resp.status_code}: {resp.text[:200]}")
+            obj = resp.json()
+            if obj.get("error"):
+                raise RuntimeError(f"Ollama error: {obj['error']}")
+            reply = ((obj.get("message") or {}).get("content") or "").strip()
+            return reply, f"ollama:{used_model}"
+
+    gemini_key = get_gemini_api_key()
+    if not gemini_key:
+        raise ValueError("Gemini API キーが設定されていません。.env の GEMINI_API_KEY を確認するか、ローカルLLM (Ollama) を選択してください。")
+
+    from google.genai import types
+    contents = []
+    for h in history[-40:]:
+        role = "user" if h.get("role") == "user" else "model"
+        txt = str(h.get("text", "")).strip()
+        if txt:
+            contents.append(types.Content(role=role, parts=[types.Part.from_text(text=txt)]))
+    if user_message:
+        contents.append(types.Content(role="user", parts=[types.Part.from_text(text=user_message)]))
+
+    candidate_models = ["gemini-3.5-flash-lite", "gemini-flash-latest"]
+    vertex_modes = [False, True] if gemini_key.startswith("AQ.") else [False]
+    last_err = None
+    for try_vertex in vertex_modes:
+        client = get_gemini_client(gemini_key, force_vertexai=try_vertex)
+        for model_name in candidate_models:
+            try:
+                resp = client.models.generate_content(
+                    model=model_name,
+                    contents=contents,
+                    config=types.GenerateContentConfig(
+                        system_instruction=system_prompt,
+                        temperature=temperature,
+                        max_output_tokens=max_tokens,
+                    ),
+                )
+                if resp and resp.text:
+                    return resp.text.strip(), f"gemini:{model_name}"
+            except Exception as err:
+                last_err = err
+                continue
+    raise RuntimeError(f"Gemini API エラー: {last_err}")
+
+
+@app.post("/api/persona/interview/chat")
+def api_persona_interview_chat():
+    """人格コピーAI作成用のインタビュアー／なりきりテスト対話API"""
+    data = request.get_json(silent=True) or {}
+    history = data.get("history") or []
+    message = str(data.get("message", "")).strip()
+    phase = str(data.get("phase", "interview")).strip().lower()
+    action = str(data.get("action", "")).strip().lower()
+    llm_provider = str(data.get("llm_provider", "gemini")).strip().lower()
+    llm_model = str(data.get("llm_model", "")).strip()
+    target_name = str(data.get("target_name", "")).strip()
+    chat_samples = str(data.get("chat_samples", "")).strip()
+
+    extra_ctx = []
+    if target_name:
+        extra_ctx.append(f"【対象人物の仮名・登録名】{target_name}")
+    if chat_samples:
+        extra_ctx.append(f"【参考：本人の普段のチャット発言】\n{chat_samples[:2000]}")
+
+    base_sys = _ROLEPLAY_SYSTEM_PROMPT if phase == "roleplay" else _INTERVIEW_SYSTEM_PROMPT
+    if extra_ctx:
+        base_sys = base_sys + "\n\n" + "\n\n".join(extra_ctx)
+
+    if action == "start":
+        if phase == "roleplay":
+            prompt_msg = "これからなりきりテストを始めます。今までの会話から学んだ本人になりきって、短く一言あいさつしてください。"
+        else:
+            prompt_msg = "インタビューを開始してください。まずは明るく簡単に挨拶して「普段の話し方そのまま（タメ口・口癖そのまま）で答えてね」と伝えた上で、1問目（呼ばれ方・一人称・普段何をしている人か）を聞いてください。"
     else:
-        target_logs = [l for l in logs if l.get("person_id", "taku") == default_pid]
-
-    unlearned_count = sum(1 for l in target_logs if not l.get("learned", False))
-    return jsonify(
-        configured=bool(secret and token),
-        total_logs=len(target_logs),
-        unlearned_logs=unlearned_count,
-        users_count=len(users),
-        recent_logs=target_logs[-15:],
-        default_persona_id=default_pid,
-        default_persona_name=default_p_name,
-        user_persona_map=load_line_user_persona_map(),
-    )
-
-
-@app.post("/api/line/webhook")
-def api_line_webhook():
-    """LINE Messaging API からの Webhook を処理（ペルソナ自動判定＆LINE内切り替え対応）"""
-    secret, token = get_line_credentials()
-    if not secret or not token:
-        return "LINE credentials not configured", 500
-
-    signature = request.headers.get("X-Line-Signature", "")
-    body_bytes = request.get_data()
-
-    if not verify_line_signature(body_bytes, signature, secret):
-        print("[WARN] LINE Webhook 署名検証に失敗しました")
-        return "Invalid signature", 400
-
-    gemini_key = get_gemini_api_key()
-    if not gemini_key:
-        print("[WARN] Gemini APIキーが設定されていません")
-        return "Gemini API key missing", 500
-
-    data = request.get_json(silent=True) or {}
-    events = data.get("events", [])
-
-    for event in events:
-        ev_type = event.get("type")
-        user_id = event.get("source", {}).get("userId", "unknown_user")
-
-        # ユーザーIDを記憶
-        if user_id and user_id != "unknown_user":
-            save_line_user(user_id)
-
-        if ev_type == "message":
-            msg_obj = event.get("message", {})
-            if msg_obj.get("type") == "text":
-                user_text = msg_obj.get("text", "").strip()
-                reply_token = event.get("replyToken")
-
-                if not user_text or not reply_token:
-                    continue
-
-                target_pid = get_persona_id_for_line_user(user_id)
-
-                # --- LINE内でのペルソナ切り替え / 一覧コマンド判定 ---
-                clean_cmd = user_text.strip()
-                if clean_cmd in ["一覧", "ペルソナ", "キャラ", "切り替え", "ヘルプ", "設定", "誰", "だれ"]:
-                    reply_msg = format_persona_list_for_line(target_pid)
-                    reply_line_message(reply_token, reply_msg, token)
-                    continue
-
-                if clean_cmd.startswith("切り替え") or clean_cmd.startswith("変更") or clean_cmd.startswith("ペルソナ"):
-                    parts = re.split(r"[\s:：]+", clean_cmd, maxsplit=1)
-                    if len(parts) > 1 and parts[1].strip():
-                        target_query = parts[1].strip()
-                        found = find_persona_by_query(target_query)
-                        if found:
-                            bind_line_user_to_persona(user_id, found["id"])
-                            set_default_line_persona_id(found["id"])
-                            name = found["name"]
-                            nick = found.get("nickname", name)
-                            reply_msg = f"【切り替え完了】\nこれからは「{name} ({nick})」のAIとして会話＆学習します！\nたくさんお話ししてね！"
-                            reply_line_message(reply_token, reply_msg, token)
-                            continue
-                        else:
-                            reply_msg = f"「{target_query}」に一致するペルソナが見つかりませんでした。「一覧」と送ると登録済みリストを確認できます。"
-                            reply_line_message(reply_token, reply_msg, token)
-                            continue
-
-                # 現在のペルソナ情報取得
-                p_data = get_persona(target_pid) or {}
-                p_nick = p_data.get("nickname", p_data.get("name", "本人"))
-                print(f"\n[LINE受信 (対象: {p_nick})] {user_text}", flush=True)
-
-                # Gemini でインタビュー返信を生成
-                ai_reply = generate_interview_reply(user_text, user_id, gemini_key)
-                print(f"[LINE返信] AI: \"{ai_reply}\"", flush=True)
-
-                # LINEに返信
-                reply_line_message(reply_token, ai_reply, token)
-
-                # 会話ログを対象ペルソナIDと紐付けて保存
-                save_line_log(user_id, user_text, ai_reply, person_id=target_pid)
-
-    return "OK", 200
-
-
-@app.post("/api/line/proactive")
-def api_line_proactive():
-    """Geminiが多彩な話題カテゴリから自発的にLINEで質問を送信"""
-    secret, token = get_line_credentials()
-    if not secret or not token:
-        return error("LINE のクレデンシャルが設定されていません", 400)
-
-    gemini_key = get_gemini_api_key()
-    if not gemini_key:
-        return error("Gemini API キーが設定されていません", 400)
-
-    data = request.get_json(silent=True) or {}
-    category_id = data.get("category_id")
-    person_id = data.get("person_id")
-
-    result = send_proactive_question_to_users(
-        gemini_key, token, category_id=category_id, person_id=person_id
-    )
-    if not result.get("success"):
-        return error(result.get("message", "自発質問の送信に失敗しました"), 400)
-
-    return jsonify(result)
-
-
-@app.post("/api/line/learn")
-def api_line_learn():
-    """蓄積されたLINE会話ログから該当人物の persona.txt を自動学習・更新"""
-    gemini_key = get_gemini_api_key()
-    if not gemini_key:
-        return error("Gemini API キーが設定されていません", 400)
-
-    data = request.get_json(silent=True) or {}
-    person_id = str(data.get("person_id", "taku")).strip()
-
-    result = update_persona_from_logs(gemini_key, person_id=person_id)
-    if not result.get("success"):
-        return error(result.get("message", "学習に失敗しました"), 400)
-
-    return jsonify(result)
-
-
-@app.post("/api/line/import")
-def api_line_import():
-    """LINE公式アカウント管理画面のチャット欄テキスト等を解析し、会話ログ復元＆学習"""
-    gemini_key = get_gemini_api_key()
-    if not gemini_key:
-        return error("Gemini API キーが設定されていません", 400)
-
-    data = request.get_json(silent=True) or {}
-    text = str(data.get("text", "")).strip()
-    auto_learn = bool(data.get("auto_learn", True))
-    person_id = str(data.get("person_id", "taku")).strip()
-
-    if not text:
-        return error("チャット履歴のテキストを入力してください。", 400)
+        if not message:
+            return error("メッセージを入力してください。", 400)
+        prompt_msg = message
 
     try:
-        result = import_line_chat_history(text, gemini_key, auto_learn=auto_learn, person_id=person_id)
+        reply, used_provider = _generate_text_llm(
+            system_prompt=base_sys,
+            history=history,
+            user_message=prompt_msg,
+            llm_provider=llm_provider,
+            llm_model=llm_model,
+            max_tokens=360 if phase == "interview" else 140,
+            temperature=0.75,
+        )
+        return jsonify(status="ok", reply=reply, phase=phase, provider=used_provider)
+    except ValueError as ve:
+        return error(str(ve), 400)
     except Exception as e:
-        print(f"[ERROR] LINE履歴インポート例外: {e}")
-        return error(f"インポート処理中にエラーが発生しました: {e}", 500)
-    if not result.get("success"):
-        return error(result.get("message", "チャット履歴の取り込みに失敗しました"), 400)
+        return error(f"インタビュー応答の生成に失敗しました: {e}", 500)
 
-    return jsonify(result)
 
+@app.post("/api/persona/interview/compile")
+def api_persona_interview_compile():
+    """インタビュー会話履歴＋参考発言から本アプリ専用の persona.txt を自動生成する"""
+    data = request.get_json(silent=True) or {}
+    history = data.get("history") or []
+    chat_samples = str(data.get("chat_samples", "")).strip()
+    target_name = str(data.get("target_name", "")).strip()
+    person_id = str(data.get("person_id", "")).strip()
+    llm_provider = str(data.get("llm_provider", "gemini")).strip().lower()
+    llm_model = str(data.get("llm_model", "")).strip()
+    auto_save = bool(data.get("auto_save", False))
+
+    if not history and not chat_samples:
+        return error("インタビュー会話か参考チャット発言を1件以上入力してから生成してください。", 400)
+
+    transcript_lines = []
+    for h in history:
+        role_label = "本人" if h.get("role") == "user" else "インタビュアー/テストAI"
+        txt = str(h.get("text", "")).strip()
+        if txt:
+            transcript_lines.append(f"{role_label}: {txt}")
+
+    user_sections = []
+    if target_name:
+        user_sections.append(f"【対象人物名】\n{target_name}")
+    if transcript_lines:
+        user_sections.append("【インタビュー・なりきりテストの会話ログ】\n" + "\n".join(transcript_lines))
+    if chat_samples:
+        user_sections.append(f"【本人の普段のチャット発言サンプル】\n{chat_samples[:3000]}")
+    user_sections.append("上記の内容をすべて統合し、指定フォーマット通りの persona.txt 本文のみを出力してください。")
+
+    try:
+        persona_text, used_provider = _generate_text_llm(
+            system_prompt=_COMPILE_SYSTEM_PROMPT,
+            history=[],
+            user_message="\n\n".join(user_sections),
+            llm_provider=llm_provider,
+            llm_model=llm_model,
+            max_tokens=1600,
+            temperature=0.4,
+        )
+        # 万一コードフェンスが付いていたら除去
+        persona_text = re.sub(r"^```[a-zA-Z]*\s*", "", persona_text.strip())
+        persona_text = re.sub(r"\s*```$", "", persona_text).strip()
+
+        saved = False
+        if auto_save and person_id and persona_text:
+            save_persona_text(persona_text, person_id=person_id)
+            saved = True
+
+        return jsonify(
+            status="ok",
+            persona_text=persona_text,
+            char_count=len(persona_text),
+            saved=saved,
+            provider=used_provider,
+        )
+    except ValueError as ve:
+        return error(str(ve), 400)
+    except Exception as e:
+        return error(f"人格設定の生成に失敗しました: {e}", 500)
 
 
 # ---------- アバター映像 (Ditto TalkingHead) 連携エンドポイント ----------
@@ -2365,7 +2531,7 @@ def cleanup_talk_videos() -> None:
     """待機・傾聴・相槌キャッシュ映像 (idle_/listen_/filler_) 以外の一時発話動画・中間ファイルをすべて削除する"""
     if not VIDEOS_DIR.exists():
         return
-    for pattern in ("talk_*.mp4", "*.tmp.mp4", "seg_*.mp3", "audio_*.wav", "concat_*.txt", "silent_idle_*.wav", "silent_listen_*.wav", "filler_wav_*"):
+    for pattern in ("talk_*.mp4", "*.tmp.mp4", "seg_*.mp3", "audio_*.wav", "concat_*.txt", "silent_idle_*.wav", "silent_listen_*.wav", "filler_wav_*", "ending_wav_*", "exhibit_wav_*"):
         for p in VIDEOS_DIR.glob(pattern):
             try:
                 p.unlink()
@@ -2524,6 +2690,305 @@ def api_generate_avatar_video():
         return error(f"映像生成に失敗しました: {e}", 500)
 
 
+# ---------- 展示エンディング質問 & 来場者アンケート統計 API ----------
+
+SURVEY_FILE = BASE_DIR / "survey_results.json"
+ENDING_QUESTION_TEXT = "分身で永遠を生きる？今を生き切る？あなたはどちらを選びますか。"
+SURVEY_CHOICE_LABELS = {
+    "eternal": "分身で永遠を生きる",
+    "now": "今を生き切る",
+}
+_survey_lock = threading.Lock()
+_ending_gen_lock = threading.Lock()
+
+
+def _load_survey_data() -> dict:
+    default_data = {"eternal": 0, "now": 0, "votes": [], "updated_at": None}
+    if not SURVEY_FILE.exists():
+        return default_data
+    try:
+        import json
+        raw = json.loads(SURVEY_FILE.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            return default_data
+        return {
+            "eternal": int(raw.get("eternal", 0)),
+            "now": int(raw.get("now", 0)),
+            "votes": list(raw.get("votes", [])) if isinstance(raw.get("votes"), list) else [],
+            "updated_at": raw.get("updated_at"),
+        }
+    except Exception:
+        return default_data
+
+
+def _save_survey_data(data: dict) -> None:
+    import json
+    SURVEY_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _build_survey_stats(data: dict) -> dict:
+    eternal = max(0, int(data.get("eternal", 0)))
+    now_cnt = max(0, int(data.get("now", 0)))
+    total = eternal + now_cnt
+    eternal_pct = round((eternal / total) * 100.0, 1) if total > 0 else 0.0
+    now_pct = round(100.0 - eternal_pct, 1) if total > 0 else 0.0
+    return {
+        "question": ENDING_QUESTION_TEXT,
+        "eternal": eternal,
+        "now": now_cnt,
+        "total": total,
+        "eternal_pct": eternal_pct,
+        "now_pct": now_pct,
+        "updated_at": data.get("updated_at"),
+        "recent": (data.get("votes") or [])[-10:],
+    }
+
+
+@app.get("/api/survey/stats")
+def api_survey_stats():
+    """来場者アンケート（「分身で永遠を生きる」vs「今を生き切る」）のリアルタイム統計を返す"""
+    with _survey_lock:
+        data = _load_survey_data()
+        return jsonify(_build_survey_stats(data))
+
+
+@app.post("/api/survey/vote")
+def api_survey_vote():
+    """来場者の選択を記録し、最新の統計を返す"""
+    body = request.get_json(silent=True) or {}
+    choice = str(body.get("choice", "")).strip().lower()
+    persona_id = str(body.get("persona_id", "taku")).strip()
+    if choice not in SURVEY_CHOICE_LABELS:
+        return error("choice は 'eternal' または 'now' を指定してください。", 400)
+
+    with _survey_lock:
+        data = _load_survey_data()
+        data[choice] = int(data.get(choice, 0)) + 1
+        ts_iso = datetime.now().isoformat(timespec="seconds")
+        data["updated_at"] = ts_iso
+        votes = list(data.get("votes") or [])
+        votes.append({"choice": choice, "label": SURVEY_CHOICE_LABELS[choice], "persona_id": persona_id, "at": ts_iso})
+        data["votes"] = votes[-2000:]
+        _save_survey_data(data)
+        stats = _build_survey_stats(data)
+
+    return jsonify(
+        status="ok",
+        choice=choice,
+        choice_label=SURVEY_CHOICE_LABELS[choice],
+        stats=stats,
+    )
+
+
+@app.post("/api/survey/reset")
+def api_survey_reset():
+    """アンケート統計を初期化する（本番前のテストデータ削除用）"""
+    with _survey_lock:
+        data = {"eternal": 0, "now": 0, "votes": [], "updated_at": datetime.now().isoformat(timespec="seconds")}
+        _save_survey_data(data)
+        stats = _build_survey_stats(data)
+    return jsonify(status="ok", stats=stats)
+
+
+EXHIBITION_CLIP_PRESETS = {
+    "ending": {
+        "prefix": "ending",
+        "text": ENDING_QUESTION_TEXT,
+        "emotion": "neutral",
+    },
+    "outro_eternal": {
+        "prefix": "exhibit_outro_eternal",
+        "text": "おっ、分身で永遠を選ぶんだね！また未来で会おう、来てくれてありがとう！",
+        "emotion": "smile",
+    },
+    "outro_now": {
+        "prefix": "exhibit_outro_now",
+        "text": "今を全力で生きるのもカッコいいよね！話せて楽しかったよ、ありがとう！",
+        "emotion": "nod",
+    },
+}
+_exhibit_prepare_lock = threading.Lock()
+_exhibit_prepare_set: set[str] = set()
+
+
+def _get_or_build_exhibition_clip(
+    kind: str,
+    voice: str,
+    source: str,
+    tts_provider: str = "fish",
+    avatar_mode: bool = True,
+    persona_name: str = "AI拓",
+) -> dict:
+    preset = EXHIBITION_CLIP_PRESETS.get(kind)
+    if not preset:
+        raise ValueError(f"未対応の展示クリップ種別です: {kind}")
+
+    if not voice:
+        voices = load_voices()
+        voice = next(iter(voices.keys()), "")
+    if not voice:
+        raise ValueError("声が選択されていません。")
+
+    if not source:
+        with _avatar_state_lock:
+            source = _avatar_state.get("source_filename", "")
+
+    src_path = (AVATARS_DIR / source) if source else None
+    has_image_source = bool(src_path and src_path.exists() and src_path.suffix.lower() != ".mp4")
+    safe_voice = "".join(c if c.isalnum() or c in "._-" else "_" for c in voice)
+    ptag = _filler_provider_tag(tts_provider)
+    clip_text = preset["text"]
+    clip_emotion = preset["emotion"]
+    prefix = preset["prefix"]
+
+    with _ending_gen_lock:
+        if avatar_mode and has_image_source:
+            safe_avatar = "".join(c if c.isalnum() or c in "._-" else "_" for c in src_path.stem)
+            out_name = f"{prefix}_{safe_avatar}_{safe_voice}_{ptag}.mp4"
+            out_path = VIDEOS_DIR / out_name
+            if out_path.exists() and out_path.stat().st_size > 2000 and out_path.stat().st_mtime >= src_path.stat().st_mtime:
+                return {
+                    "status": "ok",
+                    "kind": kind,
+                    "cached": True,
+                    "text": clip_text,
+                    "persona_name": persona_name,
+                    "video_url": f"/videos/{out_name}",
+                }
+
+            import subprocess
+            import imageio_ffmpeg
+            from ditto_engine import generate_talking_video
+
+            ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+            ts_id = int(time.time() * 1000)
+            raw_path = VIDEOS_DIR / f"exhibit_wav_{kind}_{safe_avatar}_{ts_id}.bin"
+            wav_path = VIDEOS_DIR / f"exhibit_wav_{kind}_{safe_avatar}_{ts_id}.wav"
+            try:
+                audio_b = synthesize_speech_segment(clip_text, voice, tts_provider=tts_provider)
+                raw_path.write_bytes(audio_b)
+                subprocess.run(
+                    [ffmpeg_exe, "-loglevel", "error", "-y", "-i", str(raw_path), "-ar", "16000", "-ac", "1", str(wav_path)],
+                    check=True,
+                )
+                generate_talking_video(
+                    audio_path=wav_path,
+                    source_path=src_path,
+                    output_path=out_path,
+                    sampling_timesteps=10,
+                    frame_stride=2,
+                    max_size=512,
+                    emotion=clip_emotion,
+                )
+                return {
+                    "status": "ok",
+                    "kind": kind,
+                    "cached": False,
+                    "text": clip_text,
+                    "persona_name": persona_name,
+                    "video_url": f"/videos/{out_name}",
+                }
+            finally:
+                for tp in (raw_path, wav_path):
+                    if tp.exists():
+                        try:
+                            tp.unlink()
+                        except Exception:
+                            pass
+
+        audio_b = synthesize_speech_segment(clip_text, voice, tts_provider=tts_provider)
+        audio_mime = "audio/wav" if audio_b[:4] == b"RIFF" else "audio/mpeg"
+        return {
+            "status": "ok",
+            "kind": kind,
+            "cached": False,
+            "text": clip_text,
+            "persona_name": persona_name,
+            "video_url": None,
+            "audio_base64": base64.b64encode(audio_b).decode("ascii"),
+            "audio_mime": audio_mime,
+        }
+
+
+@app.post("/api/exhibition/clip")
+def api_exhibition_clip():
+    """
+    展示用の定型演出クリップ（welcome / ending / outro_eternal / outro_now）を
+    キャッシュ付きで返す（2回目以降は0ms即再生）。
+    """
+    data = request.get_json(silent=True) or {}
+    kind = str(data.get("kind", "ending")).strip().lower()
+    voice = str(data.get("voice", "")).strip()
+    source = str(data.get("source", "")).strip()
+    tts_provider = str(data.get("tts_provider", "fish")).strip().lower()
+    avatar_mode = bool(data.get("avatar_mode", True))
+    persona_name = str(data.get("persona_name", "AI拓")).strip() or "AI拓"
+    try:
+        res = _get_or_build_exhibition_clip(kind, voice, source, tts_provider, avatar_mode, persona_name)
+        return jsonify(res)
+    except ValueError as ve:
+        return error(str(ve), 400)
+    except Exception as e:
+        return error(f"展示クリップの生成に失敗しました: {e}", 500)
+
+
+@app.post("/api/exhibition/prepare")
+def api_exhibition_prepare():
+    """展示用の全3クリップ（最後の質問・投票お礼2種）を裏で事前キャッシュ生成する"""
+    data = request.get_json(silent=True) or {}
+    voice = str(data.get("voice", "")).strip()
+    source = str(data.get("source", "")).strip()
+    tts_provider = str(data.get("tts_provider", "fish")).strip().lower()
+
+    if not voice:
+        voices = load_voices()
+        voice = next(iter(voices.keys()), "")
+    if not source:
+        with _avatar_state_lock:
+            source = _avatar_state.get("source_filename", "")
+    if not voice or not source:
+        return jsonify(status="skipped", message="声または顔画像が未選択です")
+
+    key = f"{source}|{voice}|{_filler_provider_tag(tts_provider)}"
+    with _exhibit_prepare_lock:
+        if key in _exhibit_prepare_set:
+            return jsonify(status="running", message="事前生成を実行中です")
+        _exhibit_prepare_set.add(key)
+
+    def _worker():
+        try:
+            for k in ("ending", "outro_eternal", "outro_now"):
+                try:
+                    _get_or_build_exhibition_clip(k, voice, source, tts_provider, avatar_mode=True)
+                    print(f"[ExhibitPrep] Ready: {k} ({source}, {voice})", flush=True)
+                except Exception as ex:
+                    print(f"[ExhibitPrep] Skip {k}: {ex}", flush=True)
+        finally:
+            with _exhibit_prepare_lock:
+                _exhibit_prepare_set.discard(key)
+
+    threading.Thread(target=_worker, daemon=True).start()
+    return jsonify(status="started", message="展示用3クリップの事前キャッシュ生成を裏で開始しました")
+
+
+@app.post("/api/ending/clip")
+def api_ending_clip():
+    """互換API: 展示エンディング質問クリップをキャッシュ付きで返す"""
+    data = request.get_json(silent=True) or {}
+    voice = str(data.get("voice", "")).strip()
+    source = str(data.get("source", "")).strip()
+    tts_provider = str(data.get("tts_provider", "fish")).strip().lower()
+    avatar_mode = bool(data.get("avatar_mode", True))
+    persona_name = str(data.get("persona_name", "AI拓")).strip() or "AI拓"
+    try:
+        res = _get_or_build_exhibition_clip("ending", voice, source, tts_provider, avatar_mode, persona_name)
+        return jsonify(res)
+    except ValueError as ve:
+        return error(str(ve), 400)
+    except Exception as e:
+        return error(f"エンディング映像の生成に失敗しました: {e}", 500)
+
+
 @app.get("/<path:path>")
 def static_files(path):
     return send_from_directory(WEB_DIR, path)
@@ -2554,12 +3019,6 @@ def main() -> None:
         warmup_ditto_Async(default_src if default_src.exists() else None, VIDEOS_DIR)
     except Exception as w_err:
         print(f"[WARN] Ditto 事前ウォームアップ失敗: {w_err}", flush=True)
-
-    # LINE自発インタビュー定期スケジューラーを起動
-    g_key = get_gemini_api_key()
-    _, l_token = get_line_credentials()
-    if g_key and l_token:
-        start_proactive_scheduler(g_key, l_token)
 
     if not args.no_browser:
         threading.Timer(1.0, webbrowser.open, args=(url,)).start()
