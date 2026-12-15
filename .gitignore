@@ -3,9 +3,14 @@ env
 voices.json
 output/
 data/
+logs/
+survey_results.json
 .venv/
+ditto-talkinghead/
 __pycache__/
-web/videos/talk_*.mp4
+web/videos/*.mp4
+web/videos/*.wav
+web/videos/*.bin
 web/videos/*.tmp.mp4
 voice_samples/tmp_*
 voice_samples/stt_*

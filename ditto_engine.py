@@ -12,7 +12,18 @@ import numpy as np
 import torch
 from pathlib import Path
 
-DITTO_DIR = Path(r"C:\Users\yuuki\.gemini\antigravity\scratch\ditto-talkinghead")
+def _resolve_ditto_dir() -> Path:
+    env_dir = os.getenv("DITTO_DIR", "").strip()
+    if env_dir:
+        return Path(env_dir).expanduser().resolve()
+    here = Path(__file__).resolve().parent
+    for cand in (here / "ditto-talkinghead", here.parent / "ditto-talkinghead"):
+        if cand.exists():
+            return cand
+    return here / "ditto-talkinghead"
+
+
+DITTO_DIR = _resolve_ditto_dir()
 if str(DITTO_DIR) not in sys.path:
     sys.path.insert(0, str(DITTO_DIR))
 

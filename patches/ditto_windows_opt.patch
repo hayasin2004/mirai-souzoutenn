@@ -1,0 +1,635 @@
+diff --git a/core/atomic_components/loader.py b/core/atomic_components/loader.py
+index fb46cec..f0d383a 100644
+--- a/core/atomic_components/loader.py
++++ b/core/atomic_components/loader.py
+@@ -38,7 +38,9 @@ def check_resize(h, w, max_dim=1920, division=2):
+ 
+  
+ def load_image(image_path, max_dim=-1):
+-    img = cv2.imread(image_path, cv2.IMREAD_COLOR)
++    import numpy as np
++    buf = np.fromfile(image_path, dtype=np.uint8)
++    img = cv2.imdecode(buf, cv2.IMREAD_COLOR)
+     img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+     h, w = img.shape[:2]
+     new_h, new_w, rsz_flag = check_resize(h, w, max_dim)
+diff --git a/core/atomic_components/motion_stitch.py b/core/atomic_components/motion_stitch.py
+index 7967984..5219644 100644
+--- a/core/atomic_components/motion_stitch.py
++++ b/core/atomic_components/motion_stitch.py
+@@ -36,13 +36,22 @@ def ctrl_motion(x_d_info, **kwargs):
+     for kk in ["alpha_pitch", "alpha_yaw", "alpha_roll"]:
+         if kk in kwargs:
+             k = kk[6:]
+-            x_d_info[k] = x_d_info[k] * kwargs[kk]
++            x_d_info[k] = bin66_to_degree(x_d_info[k]) * kwargs[kk]
+ 
+     # exp + offset
+     if "delta_exp" in kwargs:
+         k = "exp"
+         x_d_info[k] = x_d_info[k] + kwargs["delta_exp"]
+ 
++    # translation + offset (e.g., subtle breathing rise/fall)
++    if "delta_t" in kwargs:
++        x_d_info["t"] = x_d_info["t"] + kwargs["delta_t"]
++
++    # gaze offset (dx, dy in degrees)
++    if "delta_gaze" in kwargs:
++        gx, gy = kwargs["delta_gaze"]
++        x_d_info["exp"] = _eye_delta(x_d_info["exp"].copy(), gx, gy)
++
+     return x_d_info
+ 
+ 
+@@ -61,10 +70,10 @@ def ctrl_vad(x_d_info, dst, alpha):
+     exp_dst = dst["exp"]
+ 
+     _lip = [6, 12, 14, 17, 19, 20]
+-    _a1 = np.zeros((21, 3), dtype=np.float32)
++    _a1 = np.ones((21, 3), dtype=np.float32)
+     _a1[_lip] = alpha
+     _a1 = _a1.reshape(1, -1)
+-    x_d_info["exp"] = exp * alpha + exp_dst * (1 - alpha)
++    x_d_info["exp"] = exp * _a1 + exp_dst * (1 - _a1)
+ 
+     return x_d_info
+     
+@@ -103,8 +112,8 @@ def _set_eye_blink_idx(N, blink_n=15, open_n=-1):
+         >0: fix open_n
+         list: loop open_n
+     """
+-    OPEN_MIN = 60
+-    OPEN_MAX = 100
++    OPEN_MIN = 22
++    OPEN_MAX = 48
+ 
+     idx = [0] * N
+     if isinstance(open_n, int):
+@@ -112,7 +121,7 @@ def _set_eye_blink_idx(N, blink_n=15, open_n=-1):
+             return idx
+         elif open_n > 0:  # fix open_n
+             open_ns = [open_n]
+-        else:  # open_n == 0:  # random open_n, 60-100
++        else:  # open_n == 0:  # random open_n (~0.9s-1.9s) so short and long clips blink naturally
+             open_ns = []
+     elif isinstance(open_n, list):
+         open_ns = open_n  # loop open_n
+@@ -121,22 +130,34 @@ def _set_eye_blink_idx(N, blink_n=15, open_n=-1):
+ 
+     blink_idx = list(range(blink_n))
+ 
+-    start_n = open_ns[0] if open_ns else random.randint(OPEN_MIN, OPEN_MAX)
+-    end_n = open_ns[-1] if open_ns else random.randint(OPEN_MIN, OPEN_MAX)
++    start_n = open_ns[0] if open_ns else random.randint(14, 24)
++    end_n = 8
+     max_i = N - max(end_n, blink_n)
+     cur_i = start_n
+     cur_n_i = 1
+     while cur_i < max_i:
++        if cur_i + blink_n > N:
++            break
+         idx[cur_i : cur_i + blink_n] = blink_idx
+ 
+         if open_ns:
+             cur_n = open_ns[cur_n_i % len(open_ns)]
+             cur_n_i += 1
+         else:
+-            cur_n = random.randint(OPEN_MIN, OPEN_MAX)
++            # Occasional natural quick double-blink (~20% chance when enough frames remain)
++            if random.random() < 0.20 and (cur_i + blink_n * 2 + 8) < max_i:
++                cur_n = random.randint(5, 8)
++            else:
++                cur_n = random.randint(OPEN_MIN, OPEN_MAX)
+ 
+         cur_i = cur_i + blink_n + cur_n
+ 
++    # Fallback for very short clips (N >= 20) where no blink was scheduled
++    if N >= 20 and max(idx) == 0:
++        mid = max(3, (N // 2) - 7)
++        if mid + blink_n <= N:
++            idx[mid : mid + blink_n] = blink_idx
++
+     return idx
+ 
+ 
+@@ -340,23 +361,31 @@ class MotionStitch:
+         self.fade_type = fade_type
+         self.flag_stitching = flag_stitching
+ 
++        _brow = [0, 1, 2, 3, 4]
+         _eye = [11, 13, 15, 16, 18]
+         _lip = [6, 12, 14, 17, 19, 20]
+         _a1 = np.zeros((21, 3), dtype=np.float32)
+-        _a1[_lip] = 1
++        _a1[_lip] = 1.0
++        _a1[_brow] = 0.35
+         _a2 = 0
+         if self.drive_eye:
+             if self.delta_eye_arr is None:
+-                _a1[_eye] = 1
++                _a1[_eye] = 1.0
+             else:
+                 _a2 = np.zeros((21, 3), dtype=np.float32)
+-                _a2[_eye] = 1
++                _a2[_eye] = 1.0
+                 _a2 = _a2.reshape(1, -1)
+         _a1 = _a1.reshape(1, -1)
+ 
+         self.fix_exp_a1 = _a1 * (1 - _a2)
+         self.fix_exp_a2 = (1 - _a1) + _a1 * _a2
+-        self.fix_exp_a3 = _a2
++        if isinstance(_a2, np.ndarray):
++            _a3 = np.zeros((21, 3), dtype=np.float32)
++            _a3[_eye] = 1.22
++            _a3[_brow] = 0.30
++            self.fix_exp_a3 = _a3.reshape(1, -1)
++        else:
++            self.fix_exp_a3 = _a2
+ 
+         if self.drive_eye and self.delta_eye_arr is not None:
+             N = 3000 if self.N_d == -1 else self.N_d
+@@ -430,29 +459,13 @@ class MotionStitch:
+             self.d0,
+         )
+ 
+-        delta_eye = 0
+-        if self.drive_eye and self.delta_eye_arr is not None:
+-            delta_eye = self.delta_eye_arr[
+-                self.delta_eye_idx_list[self.idx % len(self.delta_eye_idx_list)]
+-            ][None]
+-        x_d_info = _fix_exp_for_x_d_info_v2(
+-            x_d_info,
+-            x_s_info,
+-            delta_eye,
+-            self.fix_exp_a1,
+-            self.fix_exp_a2,
+-            self.fix_exp_a3,
+-        )
+-
+         if kwargs.get("vad_alpha", 1) < 1:
+             x_d_info = ctrl_vad(x_d_info, x_s_info, kwargs.get("vad_alpha", 1))
+ 
+-        x_d_info = ctrl_motion(x_d_info, **kwargs)
+-
+         if self.fade_type == "d0" and self.fade_dst is None:
+             self.fade_dst = copy.deepcopy(x_d_info)
+ 
+-        # fade
++        # fade (run before ctrl_motion so 66-bin pose logits blend cleanly before degree conversion)
+         if "fade_alpha" in kwargs and self.fade_type in ["d0", "s"]:
+             fade_alpha = kwargs["fade_alpha"]
+             fade_keys = kwargs.get("fade_out_keys", self.fade_out_keys)
+@@ -467,6 +480,22 @@ class MotionStitch:
+                         self.fade_dst = fade_dst
+             x_d_info = fade(x_d_info, fade_dst, fade_alpha, fade_keys)
+ 
++        delta_eye = 0
++        if self.drive_eye and self.delta_eye_arr is not None:
++            delta_eye = self.delta_eye_arr[
++                self.delta_eye_idx_list[self.idx % len(self.delta_eye_idx_list)]
++            ][None]
++        x_d_info = _fix_exp_for_x_d_info_v2(
++            x_d_info,
++            x_s_info,
++            delta_eye,
++            self.fix_exp_a1,
++            self.fix_exp_a2,
++            self.fix_exp_a3,
++        )
++
++        x_d_info = ctrl_motion(x_d_info, **kwargs)
++
+         if self.drive_eye:
+             if self.pose_s is None:
+                 yaw_s = bin66_to_degree(x_s_info['yaw']).item()
+diff --git a/core/atomic_components/putback.py b/core/atomic_components/putback.py
+index 39a5a6d..454f351 100644
+--- a/core/atomic_components/putback.py
++++ b/core/atomic_components/putback.py
+@@ -1,6 +1,9 @@
+ import cv2
+ import numpy as np
+-from ..utils.blend import blend_images_cy
++try:
++    from ..utils.blend import blend_images_cy
++except Exception:
++    blend_images_cy = None
+ from ..utils.get_mask import get_mask
+ 
+ 
+@@ -43,18 +46,30 @@ class PutBack:
+ 
+         self.mask_ori_float = np.ascontiguousarray(mask)[:,:,0]
+         self.result_buffer = None
++        self._mask_cache = {}
+ 
+     def __call__(self, frame_rgb, render_image, M_c2o):
+         h, w = frame_rgb.shape[:2]
+-        mask_warped = cv2.warpAffine(
+-            self.mask_ori_float, M_c2o[:2, :], dsize=(w, h), flags=cv2.INTER_LINEAR
+-        ).clip(0, 1)
++        cache_key = (h, w, M_c2o.tobytes())
++        if cache_key in self._mask_cache:
++            mask_warped, mask_3c, inv_mask_rgb = self._mask_cache[cache_key]
++        else:
++            mask_warped = cv2.warpAffine(
++                self.mask_ori_float, M_c2o[:2, :], dsize=(w, h), flags=cv2.INTER_LINEAR
++            ).clip(0, 1)
++            mask_3c = mask_warped[:, :, None]
++            inv_mask_rgb = (1.0 - mask_3c) * frame_rgb
++            if len(self._mask_cache) < 8:
++                self._mask_cache[cache_key] = (mask_warped, mask_3c, inv_mask_rgb)
++
+         frame_warped = cv2.warpAffine(
+             render_image, M_c2o[:2, :], dsize=(w, h), flags=cv2.INTER_LINEAR
+         )
+-        self.result_buffer = np.empty((h, w, 3), dtype=np.uint8)
+-
+-        # Use Cython implementation for blending
+-        blend_images_cy(mask_warped, frame_warped, frame_rgb, self.result_buffer)
+-
+-        return self.result_buffer
+\ No newline at end of file
++        # Use Cython implementation for blending if available, else fast cached numpy fallback
++        if blend_images_cy is not None:
++            self.result_buffer = np.empty((h, w, 3), dtype=np.uint8)
++            blend_images_cy(mask_warped, frame_warped, frame_rgb, self.result_buffer)
++            return self.result_buffer
++        else:
++            result = mask_3c * frame_warped + inv_mask_rgb
++            return np.clip(result, 0, 255).astype(np.uint8)
+\ No newline at end of file
+diff --git a/core/atomic_components/writer.py b/core/atomic_components/writer.py
+index 4c075b5..82cbc11 100644
+--- a/core/atomic_components/writer.py
++++ b/core/atomic_components/writer.py
+@@ -9,7 +9,7 @@ class VideoWriterByImageIO:
+         quality = kwargs.get("quality")  # video quality
+         pixelformat = kwargs.get("pixelformat", "yuv420p")  # video pixel format
+         macro_block_size = kwargs.get("macro_block_size", 2)
+-        ffmpeg_params = ["-crf", str(kwargs.get("crf", 18))]
++        ffmpeg_params = ["-preset", kwargs.get("preset", "ultrafast"), "-crf", str(kwargs.get("crf", 23))]
+ 
+         os.makedirs(os.path.dirname(video_path), exist_ok=True)
+         
+diff --git a/core/models/decoder.py b/core/models/decoder.py
+index 54f6336..f135918 100644
+--- a/core/models/decoder.py
++++ b/core/models/decoder.py
+@@ -21,7 +21,14 @@ class Decoder:
+             pred = self.model.buffer["output"][0].copy()
+         elif self.model_type == 'pytorch':
+             with torch.no_grad(), torch.autocast(device_type=self.device[:4], dtype=torch.float16, enabled=True):
+-                pred = self.model(torch.from_numpy(feature).to(self.device)).float().cpu().numpy()
++                if isinstance(feature, torch.Tensor):
++                    feat_gpu = feature
++                else:
++                    feat_gpu = torch.from_numpy(feature).to(self.device)
++                pred_t = self.model(feat_gpu)
++                # Keep transpose/clip/scale on GPU before transferring to CPU as uint8
++                pred_hwc = (pred_t[0].permute(1, 2, 0).clamp(0.0, 1.0) * 255.0).to(torch.uint8).cpu().numpy()
++                return pred_hwc
+         else:
+             raise ValueError(f"Unsupported model type: {self.model_type}")
+         
+diff --git a/core/models/modules/LMDM.py b/core/models/modules/LMDM.py
+index 323ff25..327f0fd 100644
+--- a/core/models/modules/LMDM.py
++++ b/core/models/modules/LMDM.py
+@@ -136,19 +136,20 @@ class LMDM(nn.Module):
+ 
+         x_start = None
+         i = 0
+-        for _, time_next in self.time_pairs:
+-            time_cond = self.time_cond_list[i]
+-            pred_noise, x_start = self.model_predictions(x, cond_frame, cond, time_cond)
+-            if time_next < 0:
+-                x = x_start
+-                continue
+-
+-            alpha_next_sqrt = self.alpha_next_sqrt_list[i]
+-            c = self.c_list[i]
+-            sigma = self.sigma_list[i]
+-            noise = self.noise_list[i]
+-            x = x_start * alpha_next_sqrt + c * pred_noise + sigma * noise
+-
+-            i += 1
+-        return x  # pred_kp_seq
++        with torch.autocast(device_type=self.device[:4], dtype=torch.float16, enabled=True):
++            for _, time_next in self.time_pairs:
++                time_cond = self.time_cond_list[i]
++                pred_noise, x_start = self.model_predictions(x, cond_frame, cond, time_cond)
++                if time_next < 0:
++                    x = x_start
++                    continue
++
++                alpha_next_sqrt = self.alpha_next_sqrt_list[i]
++                c = self.c_list[i]
++                sigma = self.sigma_list[i]
++                noise = self.noise_list[i]
++                x = x_start * alpha_next_sqrt + c * pred_noise + sigma * noise
++
++                i += 1
++        return x.float()  # pred_kp_seq
+ 
+diff --git a/core/models/warp_network.py b/core/models/warp_network.py
+index 8f14edf..73239bf 100644
+--- a/core/models/warp_network.py
++++ b/core/models/warp_network.py
+@@ -10,6 +10,8 @@ class WarpNetwork:
+         }
+         self.model, self.model_type = load_model(model_path, device=device, **kwargs)
+         self.device = device
++        self._fs_cache_ptr = None
++        self._fs_cache_gpu = None
+ 
+     def __call__(self, feature_3d, kp_source, kp_driving):
+         """
+@@ -24,11 +26,17 @@ class WarpNetwork:
+             pred = self.model.buffer["out"][0].copy()
+         elif self.model_type == 'pytorch':
+             with torch.no_grad(), torch.autocast(device_type=self.device[:4], dtype=torch.float16, enabled=True):
++                if id(feature_3d) == self._fs_cache_ptr and self._fs_cache_gpu is not None:
++                    fs_gpu = self._fs_cache_gpu
++                else:
++                    fs_gpu = torch.from_numpy(feature_3d).to(self.device)
++                    self._fs_cache_ptr = id(feature_3d)
++                    self._fs_cache_gpu = fs_gpu
+                 pred = self.model(
+-                    torch.from_numpy(feature_3d).to(self.device), 
++                    fs_gpu, 
+                     torch.from_numpy(kp_source).to(self.device), 
+                     torch.from_numpy(kp_driving).to(self.device)
+-                ).float().cpu().numpy()
++                )
+         else:
+             raise ValueError(f"Unsupported model type: {self.model_type}")
+         
+diff --git a/inference.py b/inference.py
+index 155109c..3c96b6f 100644
+--- a/inference.py
++++ b/inference.py
+@@ -33,7 +33,27 @@ def run(SDK: StreamSDK, audio_path: str, source_path: str, output_path: str, mor
+ 
+     SDK.setup(source_path, output_path, **setup_kwargs)
+ 
+-    audio, sr = librosa.core.load(audio_path, sr=16000)
++    import imageio_ffmpeg
++    import subprocess
++    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
++    try:
++        import soundfile as sf
++        audio, sr = sf.read(audio_path, dtype="float32")
++        if audio.ndim > 1:
++            audio = audio.mean(axis=1)
++        if sr != 16000:
++            audio = librosa.resample(audio, orig_sr=sr, target_sr=16000)
++            sr = 16000
++    except Exception:
++        try:
++            audio, sr = librosa.core.load(audio_path, sr=16000)
++        except Exception:
++            tmp_wav_path = output_path + ".tmp.wav"
++            os.makedirs(os.path.dirname(os.path.abspath(tmp_wav_path)), exist_ok=True)
++            subprocess.run([ffmpeg_exe, "-loglevel", "error", "-y", "-i", audio_path, "-ar", "16000", "-ac", "1", tmp_wav_path], check=True)
++            audio, sr = librosa.core.load(tmp_wav_path, sr=16000)
++            if os.path.exists(tmp_wav_path):
++                os.remove(tmp_wav_path)
+     num_f = math.ceil(len(audio) / 16000 * 25)
+ 
+     fade_in = run_kwargs.get("fade_in", -1)
+@@ -56,9 +76,12 @@ def run(SDK: StreamSDK, audio_path: str, source_path: str, output_path: str, mor
+         SDK.audio2motion_queue.put(aud_feat)
+     SDK.close()
+ 
+-    cmd = f'ffmpeg -loglevel error -y -i "{SDK.tmp_output_path}" -i "{audio_path}" -map 0:v -map 1:a -c:v copy -c:a aac "{output_path}"'
+-    print(cmd)
+-    os.system(cmd)
++    import imageio_ffmpeg
++    import subprocess
++    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
++    cmd = [ffmpeg_exe, "-loglevel", "error", "-y", "-i", SDK.tmp_output_path, "-i", audio_path, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", output_path]
++    print(" ".join(cmd))
++    subprocess.run(cmd, check=True)
+ 
+     print(output_path)
+ 
+diff --git a/stream_pipeline_offline.py b/stream_pipeline_offline.py
+index fea8609..2bc95b7 100644
+--- a/stream_pipeline_offline.py
++++ b/stream_pipeline_offline.py
+@@ -1,3 +1,4 @@
++import os
+ import threading
+ import queue
+ import numpy as np
+@@ -75,9 +76,9 @@ class StreamSDK:
+ 
+         # ======== Prepare Options ========
+         kwargs = self._merge_kwargs(self.default_kwargs, kwargs)
+-        print("=" * 20, "setup kwargs", "=" * 20)
+-        print_cfg(**kwargs)
+-        print("=" * 50)
++        # print("=" * 20, "setup kwargs", "=" * 20)
++        # print_cfg(**kwargs)
++        # print("=" * 50)
+ 
+         # -- avatar_registrar: template cfg --
+         self.max_size = kwargs.get("max_size", 1920)
+@@ -105,6 +106,7 @@ class StreamSDK:
+         self.online_mode = kwargs.get("online_mode", False)
+         self.v_min_max_for_clip = kwargs.get('v_min_max_for_clip', None)
+         self.smo_k_d = kwargs.get("smo_k_d", 3)
++        self.frame_stride = int(kwargs.get("frame_stride", 1))
+ 
+         # -- motion_stitch: setup --
+         self.N_d = kwargs.get("N_d", -1)
+@@ -137,7 +139,7 @@ class StreamSDK:
+         # only hubert support online mode
+         assert self.wav2feat.support_streaming or not self.online_mode
+ 
+-        # ======== Register Avatar ========
++        # ======== Register Avatar (with Cache) ========
+         crop_kwargs = {
+             "crop_scale": self.crop_scale,
+             "crop_vx_ratio": self.crop_vx_ratio,
+@@ -145,15 +147,25 @@ class StreamSDK:
+             "crop_flag_do_rot": self.crop_flag_do_rot,
+         }
+         n_frames = self.template_n_frames if self.template_n_frames > 0 else self.N_d
+-        source_info = self.avatar_registrar(
+-            source_path, 
+-            max_dim=self.max_size, 
+-            n_frames=n_frames, 
+-            **crop_kwargs,
+-        )
+-
+-        if len(source_info["x_s_info_lst"]) > 1 and self.smo_k_s > 1:
+-            source_info["x_s_info_lst"] = smooth_x_s_info_lst(source_info["x_s_info_lst"], smo_k=self.smo_k_s)
++        if not hasattr(self, "_source_cache"):
++            self._source_cache = {}
++        try:
++            mtime = os.path.getmtime(source_path)
++        except Exception:
++            mtime = 0
++        cache_key = (source_path, mtime, self.max_size, n_frames, self.crop_scale, self.crop_vx_ratio, self.crop_vy_ratio, self.crop_flag_do_rot)
++        if cache_key in self._source_cache:
++            source_info = self._source_cache[cache_key]
++        else:
++            source_info = self.avatar_registrar(
++                source_path, 
++                max_dim=self.max_size, 
++                n_frames=n_frames, 
++                **crop_kwargs,
++            )
++            if len(source_info["x_s_info_lst"]) > 1 and self.smo_k_s > 1:
++                source_info["x_s_info_lst"] = smooth_x_s_info_lst(source_info["x_s_info_lst"], smo_k=self.smo_k_s)
++            self._source_cache[cache_key] = source_info
+ 
+         self.source_info = source_info
+         self.source_info_frames = len(source_info["x_s_info_lst"])
+@@ -275,6 +287,11 @@ class StreamSDK:
+             self.stop_event.set()
+ 
+     def _putback_worker(self):
++        prev_render_img = None
++        prev_gen_frame_idx = None
++        stride = getattr(self, "frame_stride", 1)
++        emitted = 0
++        target_total = getattr(self.motion_stitch, "N_d", -1)
+         while not self.stop_event.is_set():
+             try:
+                 item = self.putback_queue.get(timeout=1)
+@@ -283,11 +300,41 @@ class StreamSDK:
+             if item is None:
+                 self.writer_queue.put(None)
+                 break
+-            frame_idx, render_img = item
++            if len(item) == 3:
++                frame_idx, gen_frame_idx, render_img = item
++            else:
++                frame_idx, render_img = item
++                gen_frame_idx = None
++            if stride > 1 and prev_render_img is not None:
++                if gen_frame_idx is not None and prev_gen_frame_idx is not None:
++                    n_interp = max(0, gen_frame_idx - prev_gen_frame_idx - 1)
++                else:
++                    n_interp = stride - 1
++                if target_total and target_total > 0:
++                    n_interp = min(n_interp, max(0, target_total - emitted - 1))
++                prev_u16 = prev_render_img.astype(np.uint16)
++                curr_u16 = render_img.astype(np.uint16)
++                frame_rgb_mid = self.source_info["img_rgb_lst"][frame_idx]
++                M_c2o_mid = self.source_info["M_c2o_lst"][frame_idx]
++                if n_interp == 1:
++                    mid_render = ((prev_u16 + curr_u16) >> 1).astype(render_img.dtype)
++                    self.writer_queue.put(self.putback(frame_rgb_mid, mid_render, M_c2o_mid))
++                    emitted += 1
++                elif n_interp >= 2:
++                    for step_i in range(1, n_interp + 1):
++                        w_curr = step_i
++                        w_prev = (n_interp + 1) - step_i
++                        mid_render = ((prev_u16 * w_prev + curr_u16 * w_curr) // (n_interp + 1)).astype(render_img.dtype)
++                        self.writer_queue.put(self.putback(frame_rgb_mid, mid_render, M_c2o_mid))
++                        emitted += 1
++
+             frame_rgb = self.source_info["img_rgb_lst"][frame_idx]
+             M_c2o = self.source_info["M_c2o_lst"][frame_idx]
+             res_frame_rgb = self.putback(frame_rgb, render_img, M_c2o)
+             self.writer_queue.put(res_frame_rgb)
++            emitted += 1
++            prev_render_img = render_img
++            prev_gen_frame_idx = gen_frame_idx
+ 
+     def decode_f3d_worker(self):
+         try:
+@@ -305,9 +352,14 @@ class StreamSDK:
+             if item is None:
+                 self.putback_queue.put(None)
+                 break
+-            frame_idx, f_3d = item
+-            render_img = self.decode_f3d(f_3d)
+-            self.putback_queue.put([frame_idx, render_img])
++            if len(item) == 3:
++                frame_idx, gen_frame_idx, f_3d = item
++                render_img = self.decode_f3d(f_3d)
++                self.putback_queue.put([frame_idx, gen_frame_idx, render_img])
++            else:
++                frame_idx, f_3d = item
++                render_img = self.decode_f3d(f_3d)
++                self.putback_queue.put([frame_idx, render_img])
+ 
+     def warp_f3d_worker(self):
+         try:
+@@ -325,10 +377,16 @@ class StreamSDK:
+             if item is None:
+                 self.decode_f3d_queue.put(None)
+                 break
+-            frame_idx, x_s, x_d = item
+-            f_s = self.source_info["f_s_lst"][frame_idx]
+-            f_3d = self.warp_f3d(f_s, x_s, x_d)
+-            self.decode_f3d_queue.put([frame_idx, f_3d])
++            if len(item) == 4:
++                frame_idx, gen_frame_idx, x_s, x_d = item
++                f_s = self.source_info["f_s_lst"][frame_idx]
++                f_3d = self.warp_f3d(f_s, x_s, x_d)
++                self.decode_f3d_queue.put([frame_idx, gen_frame_idx, f_3d])
++            else:
++                frame_idx, x_s, x_d = item
++                f_s = self.source_info["f_s_lst"][frame_idx]
++                f_3d = self.warp_f3d(f_s, x_s, x_d)
++                self.decode_f3d_queue.put([frame_idx, f_3d])
+ 
+     def motion_stitch_worker(self):
+         try:
+@@ -348,9 +406,15 @@ class StreamSDK:
+                 break
+             
+             frame_idx, x_d_info, ctrl_kwargs = item
++            gen_frame_idx = ctrl_kwargs.pop("_gen_frame_idx", None)
++            if gen_frame_idx is not None:
++                self.motion_stitch.idx = gen_frame_idx
+             x_s_info = self.source_info["x_s_info_lst"][frame_idx]
+             x_s, x_d = self.motion_stitch(x_s_info, x_d_info, **ctrl_kwargs)
+-            self.warp_f3d_queue.put([frame_idx, x_s, x_d])
++            if gen_frame_idx is not None:
++                self.warp_f3d_queue.put([frame_idx, gen_frame_idx, x_s, x_d])
++            else:
++                self.warp_f3d_queue.put([frame_idx, x_s, x_d])
+ 
+     def audio2motion_worker(self):
+         try:
+@@ -394,11 +458,21 @@ class StreamSDK:
+             res_kp_seq = self.audio2motion._smo(res_kp_seq, 0, res_kp_seq.shape[1])
+ 
+             x_d_info_list = self.audio2motion.cvt_fmt(res_kp_seq)
+-
+-            gen_frame_idx = 0
+-            for x_d_info in x_d_info_list:
++            stride = getattr(self, "frame_stride", 1)
++            total_n = len(x_d_info_list)
++            blink_list = getattr(self.motion_stitch, "delta_eye_idx_list", None)
++
++            for gen_frame_idx, x_d_info in enumerate(x_d_info_list):
++                is_active_blink = False
++                if blink_list:
++                    b_idx = blink_list[gen_frame_idx % len(blink_list)]
++                    if b_idx in (5, 6, 7, 8, 9):
++                        is_active_blink = True
++                if stride > 1 and (gen_frame_idx % stride != 0) and (gen_frame_idx != total_n - 1) and not is_active_blink:
++                    continue
+                 frame_idx = _mirror_index(gen_frame_idx, self.source_info_frames)
+-                ctrl_kwargs = self._get_ctrl_info(gen_frame_idx)
++                ctrl_kwargs = dict(self._get_ctrl_info(gen_frame_idx))
++                ctrl_kwargs["_gen_frame_idx"] = gen_frame_idx
+ 
+                 while not self.stop_event.is_set():
+                     try:
+@@ -406,7 +480,6 @@ class StreamSDK:
+                         break
+                     except queue.Full:
+                         continue
+-                gen_frame_idx += 1
+ 
+             break
+ 

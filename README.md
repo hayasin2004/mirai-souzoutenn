@@ -1,89 +1,53 @@
-# 簡易音声クローン プロトタイプ（Fish Audio API）
+# Mirai Voice Studio
 
-30秒ほどの音声から声のモデルを作り、好きな文章をその声で読み上げる Python CLI です。
-（調査日: 2026-10-09）
+**本人の顔・声・人格でリアルタイム対話する分身AIスタジオ**（未来創造展 展示システム）
 
-## 仕組み
+カメラ撮影・音声録音・AIインタビューによって本人の分身AIを作成し、ハンズフリー音声対話・感情連動リップシンク映像（Ditto TalkingHead）・展示用エンディング質問＆リアルタイム統計までをオールインワンで体験できます。
 
-```
-参考音声(30秒) ──▶ [文字起こし ASR] ──▶ [声モデル作成 POST /model] ──▶ voice_id を voices.json に保存
-                                                                    │
-読み上げたい文章 ─────────────────────────────▶ [TTS /v1/tts reference_id=voice_id] ──▶ output/*.mp3
-```
+---
 
-- `clone` … 一度だけモデルを作り、何度でも使い回す（おすすめ）
-- `instant` … モデルを作らず、毎回参考音声を送ってその場でクローン（お試し向け）
+## 動作環境（推奨）
+- **OS**: Windows 10 / 11 (64-bit)
+- **GPU**: NVIDIA GPU（VRAM 8GB 以上推奨・CUDA 対応）
+- **必須ツール**: [Git for Windows](https://git-scm.com/download/win)（※ Python 3.10 が未導入の場合はセットアップ時に自動導入を試みます）
+- **任意（完全オフライン対話を使う場合）**: [Ollama](https://ollama.com/) をインストールし、`ollama pull gemma3:12b` を実行
 
-## セットアップ
+---
 
-1. https://fish.audio でアカウント作成 → https://fish.audio/app/api-keys で API キーを発行
-2. このフォルダでターミナルを開いて:
+## かんたん導入手順（初回のみ・約5〜15分）
 
-```bash
-python -m venv .venv
-# Windows:  .venv\Scripts\activate
-# Mac/Linux: source .venv/bin/activate
-pip install -r requirements.txt
-```
+1. このリポジトリを GitHub からダウンロード（`git clone` または **Code → Download ZIP** を解凍）。
+2. フォルダ内の **`1_セットアップ.bat`** をダブルクリックします。
+   - Python 仮想環境（`.venv`）の作成
+   - PyTorch (CUDA 12.4) と依存ライブラリのインストール
+   - Ditto TalkingHead の取得・Windows高速化パッチ適用・AIモデル自動ダウンロード
+   - `.env` ファイルの作成（メモ帳が自動で開きます）
+3. 開いた `.env` ファイルに API キーを入力して保存します：
+   - `GEMINI_API_KEY`: [Google AI Studio](https://aistudio.google.com/app/apikey) で取得（無料枠あり）
+   - `FISH_API_KEY`: [Fish Audio](https://fish.audio/app/api-keys) で取得
 
-3. `.env.example` をコピーして `.env` にリネームし、APIキーを貼り付け
+---
 
-Python 3.10 以上が必要です。
+## 起動方法（2回目以降）
 
-## 使い方
+フォルダ内の **`2_起動.bat`** をダブルクリックするだけです！
+自動でローカルサーバーが起動し、ブラウザで `http://127.0.0.1:5000` が開きます。
 
-```bash
-# 1) 声を登録（初回に同意確認が出ます）
-python voice_clone.py clone my_voice.wav --name tako
+---
 
-# 2) その声で読み上げ → output/ に mp3 が保存される
-python voice_clone.py say "今日はいい天気ですね。散歩に行きましょう。" --voice tako
+## 主な機能
+- **🚀 かんたん分身AI作成**: 顔写真撮影・音声録音・アンケートで一括登録
+- **🧬 人格インタビュー**: AIの質問に普段通り答えるだけで `persona.txt` を自動生成＆なりきりテスト
+- **💬 リアルタイム音声＆映像対話**:
+  - 会話AI：Google Gemini / ローカルLLM（Ollama）切替対応
+  - 音声クローン：Fish Audio / Gemini 3.8 TTS / ローカルGPU TTS（Coqui XTTS-v2）切替対応
+  - 映像生成：Ditto TalkingHead による感情タグ連動リップシンク・0ms即時相槌・傾聴うなずき
+- **🎬 映像出力専用画面 (`/avatar`)**: 展示モニター用の別ウィンドウ同期表示
+- **🎭 展示エンディング＆リアルタイム統計**: 指定往復後に最後の質問へ自動移行し、2択ワンタップ投票＆リアルタイム集計グラフ・選択別お礼動画を両画面同期表示
+- **🎚️ 展示会場ノイズ対策**: 5段階騒音カットスライダー＋長押し録音（PTT）
 
-# 速さ・形式・保存先を指定
-python voice_clone.py say "ゆっくり話します" --voice tako --speed 0.8 --format wav -o slow.wav
+---
 
-# モデルを作らずに1回だけ試す
-python voice_clone.py instant my_voice.wav "お試しです"
-
-# 一覧 / 削除
-python voice_clone.py list
-python voice_clone.py delete tako
-```
-
-## Web 画面で読み上げる
-
-声を `clone` で登録したあと、ブラウザから文字を入力してその場で読み上げられます（mp3 はファイル保存されず、画面で直接再生されます）。
-
-```bash
-python app.py          # http://127.0.0.1:5000 が自動で開きます（終了は Ctrl+C）
-```
-
-- 文章を入力して「読み上げる」（または `Ctrl + Enter`）→ すぐ再生
-- 声・速さを画面で選択、履歴から再再生や mp3 ダウンロードも可能
-
-## 参考音声のコツ
-
-| 項目 | 推奨 |
-|---|---|
-| 長さ | 15〜30秒（最低10秒）。1〜2分あるとさらに似る |
-| 話者 | 1人だけ。BGM・反響・他人の声なし |
-| 形式 | wav / mp3 / m4a / opus |
-| 内容 | 普段の話し方で、感情を込めすぎない文章を読む |
-
-スマホのボイスメモで静かな部屋で録れば十分です。
-
-## 料金（2026年10月時点）
-
-| 機能 | モデル | 料金 |
-|---|---|---|
-| 読み上げ（既定） | `s2.1-pro-free` | **無料**（テスト・開発向け、速度保証なし） |
-| 読み上げ（本番） | `s2.1-pro` | $15 / 100万バイト（日本語で約30万文字） |
-| 文字起こし | `transcribe-1-pro` | $0.36 / 音声1時間（30秒で約0.3円） |
-
-文字起こしを使わない場合は `--text "参考音声で話している内容"` か `--no-transcribe` を付けてください。
-
-## 注意
-
-- 自分の声、または本人の同意を得た声だけを使ってください。他人の声を無断で使うと、肖像権・パブリシティ権や詐欺などの問題になります。
-- モデルは `private`（自分だけが使える）で作成しています。
-- `.env` と `voices.json` は Git に上げないでください。
+## 注意事項
+- 自分の声・顔、または本人の同意を得た素材のみを使用してください。
+- `.env`（APIキー）と `voices.json` は Git にコミットしないでください（`.gitignore` 設定済み）。
